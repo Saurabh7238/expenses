@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Suspense } from "react";
 import AppSidebar from "@/components/app-sidebar";
+import { TRANSACTION_CATEGORIES } from "@/lib/transaction-categories";
 
 type TransactionStatus = "success" | "pending" | "failed" | "refunded";
 type TransactionType = "income" | "expense" | "transfer";
@@ -165,6 +166,14 @@ function TransactionDetailContent() {
                 <label>Type
                   <select value={draft.transactionType} onChange={(event) => update("transactionType", event.target.value as TransactionType)}>
                     <option value="expense">Expense</option><option value="income">Income</option><option value="transfer">Transfer</option>
+                  </select>
+                </label>
+                <label>Category
+                  <select value={draft.categoryName} onChange={(event) => update("categoryName", event.target.value)} required>
+                    {!TRANSACTION_CATEGORIES.some((category) => category === draft.categoryName) && (
+                      <option value={draft.categoryName}>{draft.categoryName}</option>
+                    )}
+                    {TRANSACTION_CATEGORIES.map((category) => <option key={category} value={category}>{category}</option>)}
                   </select>
                 </label>
                 <label>Payment method

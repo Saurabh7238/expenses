@@ -4,6 +4,7 @@ import { FormEvent, Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import AppSidebar from "@/components/app-sidebar";
+import { TRANSACTION_CATEGORIES } from "@/lib/transaction-categories";
 
 type Contact = {
   id: string;
@@ -39,7 +40,7 @@ function ContactDetailContent() {
   const [editing, setEditing] = useState(false);
   const [targetContactId, setTargetContactId] = useState("");
   const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [description, setDescription] = useState("");
+  const [category, setCategory] = useState("");
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [transactionLoading, setTransactionLoading] = useState(false);
@@ -47,11 +48,11 @@ function ContactDetailContent() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
-  async function loadContactTransactions(descriptionFilter: string) {
+  async function loadContactTransactions(categoryFilter: string) {
     setTransactionLoading(true);
     setError("");
     const params = new URLSearchParams({ contactId: id, limit: "50" });
-    if (descriptionFilter) params.set("description", descriptionFilter);
+    if (categoryFilter) params.set("category", categoryFilter);
     try {
       const response = await fetch(`/api/transactions?${params.toString()}`);
       const body = await response.json().catch(() => null);
@@ -238,23 +239,25 @@ function ContactDetailContent() {
               <h2 id="contact-transactions-heading">Transactions ({total})</h2>
             </div>
             <div className="contact-transaction-actions">
-              <form className="contact-description-filter" onSubmit={(event) => {
+              <form className="contact-category-filter" onSubmit={(event) => {
                 event.preventDefault();
-                void loadContactTransactions(description);
+                void loadContactTransactions(category);
               }}>
                 <label>
-                  Description
-                  <input
-                    aria-label="Filter this recipient's transactions by description"
-                    value={description}
-                    onChange={(event) => setDescription(event.target.value)}
-                    placeholder="Filter by description"
+                  Category
+                  <select
+                    aria-label="Filter this recipient's transactions by category"
+                    value={category}
+                    onChange={(event) => setCategory(event.target.value)}
                     disabled={loading || transactionLoading}
-                  />
+                  >
+                    <option value="">All categories</option>
+                    {TRANSACTION_CATEGORIES.map((item) => <option key={item} value={item}>{item}</option>)}
+                  </select>
                 </label>
                 <button className="secondary-action" type="submit" disabled={loading || transactionLoading}>Filter</button>
               </form>
-              {contact && <Link className="secondary-action" href={`/transactions?person=${encodeURIComponent(contact.name)}${description ? `&description=${encodeURIComponent(description)}` : ""}`}>View all</Link>}
+              {contact && <Link className="secondary-action" href={`/transactions?person=${encodeURIComponent(contact.name)}${category ? `&category=${encodeURIComponent(category)}` : ""}`}>View all</Link>}
             </div>
           </header>
           {loading ? (
@@ -266,7 +269,7 @@ function ContactDetailContent() {
           ) : transactions.length === 0 ? (
             <div className="empty-workspace contact-empty">
               <h2>No matching transactions for {contact.name}</h2>
-              <p>{description ? "Try another description or choose All descriptions." : "Scan a receipt to add the first transaction to this contact."}</p>
+              <p>{category ? "Try another category or choose All categories." : "Scan a receipt to add the first transaction to this contact."}</p>
               <Link href={scanHref}>Scan receipt</Link>
             </div>
           ) : (
@@ -285,7 +288,7 @@ function ContactDetailContent() {
                 </article>
               ))}
               {total > transactions.length && (
-                <Link className="secondary-action contact-view-all" href={`/transactions?person=${encodeURIComponent(contact.name)}${description ? `&description=${encodeURIComponent(description)}` : ""}`}>
+                <Link className="secondary-action contact-view-all" href={`/transactions?person=${encodeURIComponent(contact.name)}${category ? `&category=${encodeURIComponent(category)}` : ""}`}>
                   View all {total} transactions
                 </Link>
               )}

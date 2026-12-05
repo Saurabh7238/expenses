@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 import AppSidebar from "@/components/app-sidebar";
+import { TRANSACTION_CATEGORIES } from "@/lib/transaction-categories";
 
 type Transaction = {
   _id: string;
@@ -40,7 +41,7 @@ export default function TransactionsPage() {
   const [person, setPerson] = useState("");
   const [status, setStatus] = useState("");
   const [type, setType] = useState("");
-  const [description, setDescription] = useState("");
+  const [category, setCategory] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [pagination, setPagination] = useState<Pagination>({ page: 1, pages: 1, total: 0 });
@@ -58,7 +59,7 @@ export default function TransactionsPage() {
     else if (search.trim()) params.set("search", search.trim());
     if (status) params.set("status", status);
     if (type) params.set("type", type);
-    if (description) params.set("description", description);
+    if (category) params.set("category", category);
     if (from) params.set("from", from);
     if (to) params.set("to", to);
 
@@ -80,11 +81,11 @@ export default function TransactionsPage() {
       const initialParams = new URLSearchParams(window.location.search);
       const initialPerson = initialParams.get("person")?.trim() ?? "";
       const initialSearch = initialPerson || initialParams.get("search")?.trim() || "";
-      const initialDescription = initialParams.get("description") ?? "";
+      const initialCategory = initialParams.get("category") ?? "";
       const params = new URLSearchParams({ limit: "50", page: "1" });
-      if (initialDescription) {
-        setDescription(initialDescription);
-        params.set("description", initialDescription);
+      if (initialCategory) {
+        setCategory(initialCategory);
+        params.set("category", initialCategory);
       }
       if (initialSearch) {
         setSearch(initialSearch);
@@ -125,7 +126,7 @@ export default function TransactionsPage() {
     else if (search.trim()) params.set("search", search.trim());
     if (status) params.set("status", status);
     if (type) params.set("type", type);
-    if (description) params.set("description", description);
+    if (category) params.set("category", category);
     if (from) params.set("from", from);
     if (to) params.set("to", to);
     window.history.replaceState(null, "", params.size > 0 ? `/transactions?${params}` : "/transactions");
@@ -138,7 +139,7 @@ export default function TransactionsPage() {
     setPerson("");
     setStatus("");
     setType("");
-    setDescription("");
+    setCategory("");
     setFrom("");
     setTo("");
     setLoading(true);
@@ -196,7 +197,7 @@ export default function TransactionsPage() {
     return typeof amount === "string" ? amount : amount.$numberDecimal ?? "0";
   }
 
-  const activeFilterCount = [search.trim(), person.trim(), status, type, description, from, to]
+  const activeFilterCount = [search.trim(), person.trim(), status, type, category, from, to]
     .filter(Boolean).length;
 
   return (
@@ -223,19 +224,18 @@ export default function TransactionsPage() {
           </summary>
           <form className="transaction-filters" onSubmit={applyFilters}>
             <label className="search-filter">Search
-              <input value={search} onChange={(event) => { setSearch(event.target.value); setPerson(""); }} placeholder="Person, reference, or description" />
+              <input value={search} onChange={(event) => { setSearch(event.target.value); setPerson(""); }} placeholder="Person, reference, or category" />
             </label>
             <label>Type
               <select value={type} onChange={(event) => setType(event.target.value)}>
                 <option value="">All types</option><option value="expense">Expense</option><option value="income">Income</option><option value="transfer">Transfer</option>
               </select>
             </label>
-            <label>Description
-              <input
-                value={description}
-                onChange={(event) => setDescription(event.target.value)}
-                placeholder="Filter by description"
-              />
+            <label>Category
+              <select value={category} onChange={(event) => setCategory(event.target.value)}>
+                <option value="">All categories</option>
+                {TRANSACTION_CATEGORIES.map((item) => <option key={item} value={item}>{item}</option>)}
+              </select>
             </label>
             <label>Status
               <select value={status} onChange={(event) => setStatus(event.target.value)}>
@@ -272,7 +272,7 @@ export default function TransactionsPage() {
                         {transaction.personName || transaction.description || "Transaction"}
                       </Link>
                     </strong>
-                    <p>{new Date(transaction.transactionDate).toLocaleDateString()} · {transaction.transactionType}</p>
+                    <p>{new Date(transaction.transactionDate).toLocaleDateString()} · {transaction.transactionType} · {transaction.categoryName}</p>
                     {transaction.description && transaction.personName && <span className="transaction-description-highlight">{transaction.description}</span>}
                   </div>
                   <div className="transaction-amount">

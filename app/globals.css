@@ -362,8 +362,8 @@ body {
 .contact-transactions > header .eyebrow { margin: 0; }
 .contact-transaction-actions { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
 .contact-transaction-actions label { display: grid; gap: 5px; color: #475569; font-size: 12px; font-weight: 750; }
-.contact-transaction-actions input { min-width: 150px; height: 40px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 0 10px; background: white; color: #0f172a; font: inherit; }
-.contact-description-filter { display: flex; align-items: flex-end; gap: 8px; }
+.contact-transaction-actions input, .contact-transaction-actions select { min-width: 150px; height: 40px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 0 10px; background: white; color: #0f172a; font: inherit; }
+.contact-category-filter { display: flex; align-items: flex-end; gap: 8px; }
 .contact-empty { min-height: 220px; padding: 18px; }
 .contact-view-all { display: flex; width: fit-content; margin: 12px auto; text-decoration: none; }
 .linked-contact-note { margin: -8px 0 16px; border: 1px solid #c7d2fe; border-radius: 9px; padding: 10px 12px; background: #eef2ff; color: #3730a3; font-size: 14px; }

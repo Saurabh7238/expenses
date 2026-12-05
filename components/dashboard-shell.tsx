@@ -1,15 +1,16 @@
-"use client";
-
 import Link from "next/link";
 import { ArrowDownLeft, ArrowUpRight, Camera, ReceiptText } from "lucide-react";
+import type { ReactNode } from "react";
 import AppSidebar from "@/components/app-sidebar";
 import BudgetNotificationControl from "@/components/budget-notification-control";
 
 export default function DashboardShell({
   name,
   summary,
+  children,
 }: {
   name: string;
+  children: ReactNode;
   summary: {
     income: string;
     expense: string;
@@ -46,11 +47,6 @@ export default function DashboardShell({
       status: "success" | "pending" | "failed" | "refunded";
       transactionDate: string;
       receiptUrl: string;
-    }[];
-    recipients: {
-      name: string;
-      totalAmount: string;
-      transactionCount: number;
     }[];
     reminders: {
       kind: "recurring" | "budget";
@@ -232,41 +228,7 @@ export default function DashboardShell({
           )}
         </section>
 
-        <section className="dashboard-recipients">
-          <header>
-            <div>
-              <p className="eyebrow">People</p>
-              <h2>Outgoing totals by recipient</h2>
-              <p className="dashboard-status">Expenses and transfers grouped by recipient.</p>
-            </div>
-            <span className="muted">{summary.recipients.length} recipients</span>
-          </header>
-          {summary.recipients.length > 0 ? (
-            <div className="recipient-grid">
-              {summary.recipients.map((recipient) => (
-                <Link
-                  key={recipient.name.toLocaleLowerCase()}
-                  className="recipient-card"
-                  href={`/transactions?person=${encodeURIComponent(recipient.name)}`}
-                  aria-label={`View all transactions for ${recipient.name}`}
-                >
-                  <span className="recipient-avatar" aria-hidden="true">{recipient.name.slice(0, 1).toUpperCase()}</span>
-                  <span className="recipient-details">
-                    <strong>{recipient.name}</strong>
-                    <small>{recipient.transactionCount} {recipient.transactionCount === 1 ? "transaction" : "transactions"}</small>
-                  </span>
-                  <strong className="recipient-total">{formatCurrency(recipient.totalAmount)}</strong>
-                  <span className="recipient-action">View transactions</span>
-                </Link>
-              ))}
-            </div>
-          ) : (
-            <div className="empty-workspace recipient-empty">
-              <h2>No outgoing recipients yet</h2>
-              <p>Transactions with a person or business name will be summarized here.</p>
-            </div>
-          )}
-        </section>
+        {children}
       </section>
     </main>
   );

@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import AppSidebar from "@/components/app-sidebar";
+import { TRANSACTION_CATEGORIES } from "@/lib/transaction-categories";
 
 type TransactionType = "income" | "expense" | "transfer";
 type PaymentMethod = "upi" | "bank_transfer" | "cash" | "card" | "other";
@@ -24,6 +25,7 @@ type Draft = {
   email: string;
   amount: string;
   transactionType: TransactionType;
+  categoryName: string;
   paymentMethod: PaymentMethod;
   status: "success" | "pending" | "failed" | "refunded";
   transactionDate: string;
@@ -40,6 +42,7 @@ const emptyDraft: Draft = {
   email: "",
   amount: "",
   transactionType: "transfer",
+  categoryName: "Other",
   paymentMethod: "upi",
   status: "success",
   transactionDate: "",
@@ -217,6 +220,11 @@ export default function AddTransactionPage() {
                 <option value="expense">Expense</option>
                 <option value="income">Income</option>
                 <option value="transfer">Transfer</option>
+              </select>
+            </label>
+            <label>Category
+              <select name="categoryName" value={draft.categoryName} onChange={(event) => update("categoryName", event.target.value)} required>
+                {TRANSACTION_CATEGORIES.map((category) => <option key={category} value={category}>{category}</option>)}
               </select>
             </label>
             <label>Payment method

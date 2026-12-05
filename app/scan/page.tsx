@@ -7,6 +7,7 @@ import Image from "next/image";
 import { createWorker } from "tesseract.js";
 import AppSidebar from "@/components/app-sidebar";
 import { transactionSchema } from "@/server/validation/transaction";
+import { TRANSACTION_CATEGORIES } from "@/lib/transaction-categories";
 
 type Draft = {
   amount: string;
@@ -465,6 +466,11 @@ function ScanPageContent() {
                 <label>Transaction type
                   <select value={draft.transactionType} onChange={(event) => update("transactionType", event.target.value as Draft["transactionType"])} required>
                     <option value="">Select type</option><option value="income">Income</option><option value="expense">Expense</option><option value="transfer">Transfer</option>
+                  </select>
+                </label>
+                <label>Category
+                  <select value={draft.categoryName} onChange={(event) => update("categoryName", event.target.value)} required>
+                    {TRANSACTION_CATEGORIES.map((category) => <option key={category} value={category}>{category}</option>)}
                   </select>
                 </label>
                 <label>Status

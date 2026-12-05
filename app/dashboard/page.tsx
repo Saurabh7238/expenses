@@ -1,6 +1,8 @@
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { io, cacheLife, cacheTag } from "next/cache";
 import mongoose from "mongoose";
+import Link from "next/link";
 import { auth } from "@/auth";
 import DashboardShell from "@/components/dashboard-shell";
 import { dashboardCacheTag } from "@/server/cache/dashboard";
@@ -23,7 +25,7 @@ async function getDashboardSummary(userId: string, todayKey: string, currentMont
   reminderEnd.setUTCDate(reminderEnd.getUTCDate() + 8);
   const monthStart = new Date(`${currentMonth}-01T00:00:00.000Z`);
   const nextMonthStart = new Date(Date.UTC(monthStart.getUTCFullYear(), monthStart.getUTCMonth() + 1, 1));
-  const [transactionSummaryRows, recentTransactions, outgoingRecipients, upcomingRecurring, budgets, monthActivity] = await Promise.all([
+  const [transactionSummaryRows, recentTransactions, upcomingRecurring, budgets, monthActivity] = await Promise.all([
     Transaction.aggregate([
       { $match: { userId: userObjectId, deletedAt: null } },
       {
@@ -46,34 +48,6 @@ async function getDashboardSummary(userId: string, todayKey: string, currentMont
       .limit(5)
       .select("personName amount transactionType categoryName description status transactionDate receipts")
       .lean(),
-    Transaction.aggregate([
-      {
-        $match: {
-          userId: userObjectId,
-          deletedAt: null,
-          transactionType: { $in: ["expense", "transfer"] },
-          personName: { $type: "string" },
-        },
-      },
-      {
-        $project: {
-          personName: 1,
-          amount: 1,
-          recipientKey: { $toLower: { $trim: { input: "$personName" } } },
-        },
-      },
-      { $match: { recipientKey: { $ne: "" } } },
-      { $sort: { personName: 1 } },
-      {
-        $group: {
-          _id: "$recipientKey",
-          name: { $first: "$personName" },
-          totalAmount: { $sum: "$amount" },
-          transactionCount: { $sum: 1 },
-        },
-      },
-      { $sort: { totalAmount: -1, name: 1 } },
-    ]),
     RecurringTransaction.find({
       userId: userObjectId,
       deletedAt: null,
@@ -192,13 +166,109 @@ async function getDashboardSummary(userId: string, todayKey: string, currentMont
       transactionDate: transaction.transactionDate.toISOString(),
       receiptUrl: transaction.receipts?.[0]?.url ?? "",
     })),
-    recipients: outgoingRecipients.map((recipient) => ({
-      name: recipient.name,
-      totalAmount: recipient.totalAmount.toString(),
-      transactionCount: recipient.transactionCount,
-    })),
     reminders,
   };
+}
+
+async function getDashboardRecipients(userId: string) {
+  "use cache";
+  cacheLife("max");
+  cacheTag(dashboardCacheTag(userId));
+
+  await connectDatabase();
+  const userObjectId = new mongoose.Types.ObjectId(userId);
+  const outgoingRecipients = await Transaction.aggregate([
+    {
+      $match: {
+        userId: userObjectId,
+        deletedAt: null,
+        transactionType: { $in: ["expense", "transfer"] },
+        personName: { $type: "string" },
+      },
+    },
+    {
+      $project: {
+        personName: 1,
+        amount: 1,
+        recipientKey: { $toLower: { $trim: { input: "$personName" } } },
+      },
+    },
+    { $match: { recipientKey: { $ne: "" } } },
+    { $sort: { personName: 1 } },
+    {
+      $group: {
+        _id: "$recipientKey",
+        name: { $first: "$personName" },
+        totalAmount: { $sum: "$amount" },
+        transactionCount: { $sum: 1 },
+      },
+    },
+    { $sort: { totalAmount: -1, name: 1 } },
+  ]);
+  return outgoingRecipients.map((recipient) => ({
+    name: recipient.name,
+    totalAmount: recipient.totalAmount.toString(),
+    transactionCount: recipient.transactionCount,
+  }));
+}
+
+async function DashboardRecipients({ userId }: { userId: string }) {
+  const recipients = await getDashboardRecipients(userId);
+  const formatCurrency = (amount: string) =>
+    new Intl.NumberFormat("en-IN", {
+      style: "currency",
+      currency: "INR",
+      minimumFractionDigits: 2,
+    }).format(Number(amount));
+
+  return (
+    <section className="dashboard-recipients">
+      <header>
+        <div>
+          <p className="eyebrow">People</p>
+          <h2>Outgoing totals by recipient</h2>
+          <p className="dashboard-status">Expenses and transfers grouped by recipient.</p>
+        </div>
+        <span className="muted">{recipients.length} recipients</span>
+      </header>
+      {recipients.length > 0 ? (
+        <div className="recipient-grid">
+          {recipients.map((recipient) => (
+            <Link
+              key={recipient.name.toLocaleLowerCase()}
+              className="recipient-card"
+              href={`/transactions?person=${encodeURIComponent(recipient.name)}`}
+              aria-label={`View all transactions for ${recipient.name}`}
+            >
+              <span className="recipient-avatar" aria-hidden="true">{recipient.name.slice(0, 1).toUpperCase()}</span>
+              <span className="recipient-details">
+                <strong>{recipient.name}</strong>
+                <small>{recipient.transactionCount} {recipient.transactionCount === 1 ? "transaction" : "transactions"}</small>
+              </span>
+              <strong className="recipient-total">{formatCurrency(recipient.totalAmount)}</strong>
+              <span className="recipient-action">View transactions</span>
+            </Link>
+          ))}
+        </div>
+      ) : (
+        <div className="empty-workspace recipient-empty">
+          <h2>No outgoing recipients yet</h2>
+          <p>Transactions with a person or business name will be summarized here.</p>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function DashboardRecipientsLoading() {
+  return (
+    <section className="dashboard-recipients" aria-busy="true">
+      <header>
+        <div><p className="eyebrow">People</p><h2>Outgoing totals by recipient</h2></div>
+      </header>
+      <p className="muted" role="status">Loading recipient totals...</p>
+    </section>
+  );
 }
 
 export default async function DashboardPage() {
@@ -211,5 +281,11 @@ export default async function DashboardPage() {
   const currentMonth = today.toISOString().slice(0, 7);
   const summary = await getDashboardSummary(session.user.id, today.toISOString().slice(0, 10), currentMonth);
 
-  return <DashboardShell name={session.user.name ?? "User"} summary={summary} />;
+  return (
+    <DashboardShell name={session.user.name ?? "User"} summary={summary}>
+      <Suspense fallback={<DashboardRecipientsLoading />}>
+        <DashboardRecipients userId={session.user.id} />
+      </Suspense>
+    </DashboardShell>
+  );
 }
