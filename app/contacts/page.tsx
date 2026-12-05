@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import AppSidebar from "@/components/app-sidebar";
+import NotificationPopup from "@/components/notification-popup";
 
 type Contact = { _id: string; name: string; mobileNumber: string; email: string };
 
@@ -75,7 +76,7 @@ export default function ContactsPage() {
           <input name="email" type="email" placeholder="Email" />
           <button type="submit" disabled={saving}>{saving ? "Adding..." : "Add contact"}</button>
         </form>
-        {error && <p className="form-error" role="alert">{error}</p>}
+        {error && <NotificationPopup message={error} onClose={() => setError("")} />}
         {notice && <p className="form-notice" role="status">{notice}</p>}
         <form className="contact-search" onSubmit={searchContacts}>
           <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search contacts" aria-label="Search contacts" />

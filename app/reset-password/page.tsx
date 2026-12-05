@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
+import NotificationPopup from "@/components/notification-popup";
 
 export default function ResetPasswordPage() {
   const [error, setError] = useState("");
@@ -15,6 +16,6 @@ export default function ResetPasswordPage() {
     else setError((await response.json()).error ?? "Could not reset password.");
   }
   return (
-    <main className="auth-page"><section className="auth-card"><h1>Reset password</h1>{success ? <p>Password updated. You can now sign in.</p> : <form className="auth-form" onSubmit={submit}><label>New password<input name="password" type="password" minLength={8} required /></label>{error && <p className="form-error">{error}</p>}<button>Update password</button></form>}</section></main>
+    <main className="auth-page"><section className="auth-card"><h1>Reset password</h1>{success ? <p>Password updated. You can now sign in.</p> : <form className="auth-form" onSubmit={submit}><label>New password<input name="password" type="password" minLength={8} required /></label>{error && <NotificationPopup message={error} onClose={() => setError("")} />}<button>Update password</button></form>}</section></main>
   );
 }

@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import { Suspense } from "react";
 import AppSidebar from "@/components/app-sidebar";
 import { TRANSACTION_CATEGORIES } from "@/lib/transaction-categories";
+import NotificationPopup from "@/components/notification-popup";
 
 type TransactionStatus = "success" | "pending" | "failed" | "refunded";
 type TransactionType = "income" | "expense" | "transfer";
@@ -143,7 +144,7 @@ function TransactionDetailContent() {
           <Link href="/transactions" className="secondary-action">Back to transactions</Link>
         </header>
 
-        {error && <p className="form-error" role="alert">{error}</p>}
+        {error && <NotificationPopup message={error} onClose={() => setError("")} />}
         {notice && <p className="form-notice" role="status">{notice}</p>}
         {loading ? (
           <p className="muted" role="status">Loading transaction...</p>

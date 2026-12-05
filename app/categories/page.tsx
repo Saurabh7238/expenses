@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import AppSidebar from "@/components/app-sidebar";
+import NotificationPopup from "@/components/notification-popup";
 
 type Category = { _id: string; name: string; type: string; color: string };
 
@@ -68,7 +69,7 @@ export default function CategoriesPage() {
           <input name="color" type="color" defaultValue="#64748b" />
           <button type="submit" disabled={saving}>{saving ? "Saving..." : "Add category"}</button>
         </form>
-        {error && <p className="form-error" role="alert">{error}</p>}
+        {error && <NotificationPopup message={error} onClose={() => setError("")} />}
         {notice && <p className="form-notice" role="status">{notice}</p>}
         {loading ? (
           <p className="muted" role="status">Loading categories...</p>

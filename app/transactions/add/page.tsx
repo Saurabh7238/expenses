@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import AppSidebar from "@/components/app-sidebar";
 import { TRANSACTION_CATEGORIES } from "@/lib/transaction-categories";
+import NotificationPopup from "@/components/notification-popup";
 
 type TransactionType = "income" | "expense" | "transfer";
 type PaymentMethod = "upi" | "bank_transfer" | "cash" | "card" | "other";
@@ -17,6 +18,11 @@ type RecipientSuggestion = {
   paymentMethod: PaymentMethod;
   paymentApplication: string;
   bankName: string;
+};
+type PossibleDuplicate = {
+  personName?: string;
+  amount?: string | { $numberDecimal?: string };
+  transactionDate?: string;
 };
 
 type Draft = {
@@ -66,6 +72,7 @@ export default function AddTransactionPage() {
   const [loadingSuggestions, setLoadingSuggestions] = useState(false);
   const [suggestionsError, setSuggestionsError] = useState("");
   const [error, setError] = useState("");
+  const [possibleDuplicates, setPossibleDuplicates] = useState<PossibleDuplicate[]>([]);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -149,10 +156,10 @@ export default function AddTransactionPage() {
     setSelectedContactId(suggestion?.contactId ?? "");
   }
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function saveTransaction(confirmDuplicate = false) {
     setLoading(true);
     setError("");
+    setPossibleDuplicates([]);
     try {
       const response = await fetch("/api/transactions", {
         method: "POST",
@@ -160,10 +167,16 @@ export default function AddTransactionPage() {
         body: JSON.stringify({
           ...draft,
           ...(selectedContactId ? { contactId: selectedContactId } : {}),
+          confirmDuplicate,
           idempotencyKey: crypto.randomUUID(),
         }),
       });
       const body = await response.json().catch(() => null);
+      if (response.status === 409 && body?.possibleDuplicates) {
+        setPossibleDuplicates(body.possibleDuplicates);
+        setError(body.error ?? "This transaction may be a duplicate. Review the matching records before saving.");
+        return;
+      }
       if (!response.ok) {
         setError(body?.error ?? "Could not save transaction.");
         return;
@@ -178,6 +191,11 @@ export default function AddTransactionPage() {
     }
   }
 
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void saveTransaction();
+  }
+
   return (
     <main className="app-shell">
       <AppSidebar />
@@ -189,7 +207,7 @@ export default function AddTransactionPage() {
           </div>
           <Link href="/transactions" className="secondary-action">Back to transactions</Link>
         </header>
-        {suggestionsError && <p className="form-error" role="status">{suggestionsError}</p>}
+        {suggestionsError && !error && <NotificationPopup kind="warning" title="Recipient suggestions unavailable" message={suggestionsError} onClose={() => setSuggestionsError("")} />}
         <form className="transaction-form" onSubmit={submit}>
           <fieldset>
             <legend>Transaction details</legend>
@@ -271,12 +289,33 @@ export default function AddTransactionPage() {
               </label>
             </fieldset>
           </details>
-          {error && <p className="form-error" role="alert">{error}</p>}
           <button type="submit" className="header-action" disabled={loading}>
             {loading ? "Saving..." : "Save transaction"}
           </button>
         </form>
       </section>
+      {error && (
+        <NotificationPopup
+          kind={possibleDuplicates.length > 0 ? "warning" : "error"}
+          title={possibleDuplicates.length > 0 ? "Possible duplicate transaction" : undefined}
+          message={error}
+          onClose={() => { setError(""); setPossibleDuplicates([]); }}
+        >
+          {possibleDuplicates.length > 0 && (
+            <div className="duplicate-warning">
+              <strong>Matching transaction records</strong>
+              {possibleDuplicates.map((duplicate, index) => (
+                <p key={`${duplicate.transactionDate}-${index}`}>
+                  {duplicate.personName || "Unnamed transaction"} · ₹{typeof duplicate.amount === "string" ? duplicate.amount : duplicate.amount?.$numberDecimal ?? "0"} · {duplicate.transactionDate ? new Date(duplicate.transactionDate).toLocaleDateString() : ""}
+                </p>
+              ))}
+              <button type="button" className="header-action" onClick={() => void saveTransaction(true)} disabled={loading}>
+                {loading ? "Saving..." : "Save anyway — I verified this is separate"}
+              </button>
+            </div>
+          )}
+        </NotificationPopup>
+      )}
     </main>
   );
 }

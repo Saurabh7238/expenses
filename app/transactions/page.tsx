@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
+import { SlidersHorizontal } from "lucide-react";
 import AppSidebar from "@/components/app-sidebar";
 import { TRANSACTION_CATEGORIES } from "@/lib/transaction-categories";
+import NotificationPopup from "@/components/notification-popup";
 
 type Transaction = {
   _id: string;
@@ -218,8 +220,8 @@ export default function TransactionsPage() {
         </header>
 
         <details className="transaction-filter-panel" open={activeFilterCount > 0}>
-          <summary>
-            <span>Search and filters</span>
+          <summary aria-label="Toggle transaction filters">
+            <SlidersHorizontal size={18} aria-hidden="true" />
             {activeFilterCount > 0 && <span className="filter-count">{activeFilterCount} active</span>}
           </summary>
           <form className="transaction-filters" onSubmit={applyFilters}>
@@ -245,13 +247,15 @@ export default function TransactionsPage() {
             <label>From<input type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></label>
             <label>To<input type="date" value={to} onChange={(event) => setTo(event.target.value)} /></label>
             <div className="filter-actions">
-              <button type="submit" className="header-action" disabled={loading}>Show results</button>
+              <button type="submit" className="secondary-action filter-icon-action" aria-label="Apply transaction filters" title="Apply filters" disabled={loading}>
+                <SlidersHorizontal size={17} aria-hidden="true" />
+              </button>
               <button type="button" className="secondary-action" onClick={() => void clearFilters()} disabled={loading}>Clear</button>
             </div>
           </form>
         </details>
 
-        {error && <p className="form-error" role="alert">{error}</p>}
+        {error && <NotificationPopup message={error} onClose={() => setError("")} />}
         {notice && <p className="form-notice" role="status">{notice}</p>}
         {loading ? (
           <p className="muted" role="status">Loading transactions...</p>

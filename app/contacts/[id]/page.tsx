@@ -2,9 +2,11 @@
 
 import { FormEvent, Suspense, useEffect, useState } from "react";
 import Link from "next/link";
+import { SlidersHorizontal } from "lucide-react";
 import { useParams, useRouter } from "next/navigation";
 import AppSidebar from "@/components/app-sidebar";
 import { TRANSACTION_CATEGORIES } from "@/lib/transaction-categories";
+import NotificationPopup from "@/components/notification-popup";
 
 type Contact = {
   id: string;
@@ -199,7 +201,7 @@ function ContactDetailContent() {
             </div>
           )}
         </header>
-        {error && <p className="form-error" role="alert">{error}</p>}
+        {error && <NotificationPopup message={error} onClose={() => setError("")} />}
         {notice && <p className="form-notice" role="status">{notice}</p>}
         {editing && contact && (
           <form className="contact-edit-form" onSubmit={(event) => void saveContact(event)}>
@@ -239,24 +241,28 @@ function ContactDetailContent() {
               <h2 id="contact-transactions-heading">Transactions ({total})</h2>
             </div>
             <div className="contact-transaction-actions">
-              <form className="contact-category-filter" onSubmit={(event) => {
-                event.preventDefault();
-                void loadContactTransactions(category);
-              }}>
-                <label>
-                  Category
-                  <select
-                    aria-label="Filter this recipient's transactions by category"
-                    value={category}
-                    onChange={(event) => setCategory(event.target.value)}
-                    disabled={loading || transactionLoading}
-                  >
-                    <option value="">All categories</option>
-                    {TRANSACTION_CATEGORIES.map((item) => <option key={item} value={item}>{item}</option>)}
-                  </select>
-                </label>
-                <button className="secondary-action" type="submit" disabled={loading || transactionLoading}>Filter</button>
-              </form>
+              <details className="contact-category-filter">
+                <summary aria-label="Show recipient transaction filters" title="Filter transactions">
+                  <SlidersHorizontal size={18} aria-hidden="true" />
+                </summary>
+                <div className="contact-category-filter-panel">
+                  <label>
+                    Category
+                    <select
+                      aria-label="Filter this recipient's transactions by category"
+                      value={category}
+                      onChange={(event) => {
+                        setCategory(event.target.value);
+                        void loadContactTransactions(event.target.value);
+                      }}
+                      disabled={loading || transactionLoading}
+                    >
+                      <option value="">All categories</option>
+                      {TRANSACTION_CATEGORIES.map((item) => <option key={item} value={item}>{item}</option>)}
+                    </select>
+                  </label>
+                </div>
+              </details>
               {contact && <Link className="secondary-action" href={`/transactions?person=${encodeURIComponent(contact.name)}${category ? `&category=${encodeURIComponent(category)}` : ""}`}>View all</Link>}
             </div>
           </header>

@@ -4,6 +4,7 @@ import { ChangeEvent, useState } from "react";
 import Link from "next/link";
 import AppSidebar from "@/components/app-sidebar";
 import { transactionImportRowSchema } from "@/server/validation/transaction";
+import NotificationPopup from "@/components/notification-popup";
 
 type ImportTransaction = ReturnType<typeof transactionImportRowSchema.parse>;
 type ImportRow = { rowNumber: number; transaction: ImportTransaction };
@@ -172,6 +173,8 @@ export default function ImportTransactionsPage() {
   const [rows, setRows] = useState<ImportRow[]>([]);
   const [rowErrors, setRowErrors] = useState<RowError[]>([]);
   const [duplicateRows, setDuplicateRows] = useState<number[]>([]);
+  const [showDuplicateWarning, setShowDuplicateWarning] = useState(false);
+  const [showRowErrors, setShowRowErrors] = useState(false);
   const [batchId, setBatchId] = useState("");
   const [lastBatchId, setLastBatchId] = useState("");
   const [confirmDuplicates, setConfirmDuplicates] = useState(false);
@@ -185,6 +188,9 @@ export default function ImportTransactionsPage() {
     setRows([]);
     setRowErrors([]);
     setDuplicateRows([]);
+    setShowDuplicateWarning(false);
+    setShowRowErrors(false);
+    setConfirmDuplicates(false);
     setLastBatchId("");
     setError("");
     setNotice("");
@@ -199,6 +205,7 @@ export default function ImportTransactionsPage() {
       const parsed = makeRows(await file.text());
       setRows(parsed.rows);
       setRowErrors(parsed.errors);
+      setShowRowErrors(parsed.errors.length > 0);
       if (parsed.rows.length === 0) {
         setError("No valid transaction rows to preview. Fix the listed CSV errors and upload it again.");
         return;
@@ -214,6 +221,7 @@ export default function ImportTransactionsPage() {
       if (!response.ok) throw new Error(body?.error ?? "Could not check for duplicate transactions.");
       setBatchId(nextBatchId);
       setDuplicateRows(body.duplicateRows);
+      setShowDuplicateWarning(body.duplicateRows.length > 0);
     } catch (previewError) {
       setError(previewError instanceof Error ? previewError.message : "Could not read this CSV file.");
     } finally {
@@ -235,6 +243,7 @@ export default function ImportTransactionsPage() {
       const body = await response.json().catch(() => null);
       if (response.status === 409) {
         setDuplicateRows(body?.duplicateRows ?? []);
+        setShowDuplicateWarning(true);
         setError(body?.error ?? "Some rows may duplicate existing transactions.");
         return;
       }
@@ -293,25 +302,38 @@ export default function ImportTransactionsPage() {
           <label>Choose a CSV file<input type="file" accept=".csv,text/csv" onChange={(event) => void selectFile(event)} /></label>
           <button type="button" className="secondary-action" onClick={downloadTemplate}>Download CSV template</button>
         </div>
-        {error && <p className="form-error" role="alert">{error}</p>}
+        {error && !showDuplicateWarning && !showRowErrors && <NotificationPopup message={error} onClose={() => setError("")} />}
         {notice && <p className="form-notice" role="status">{notice}</p>}
         {loadingPreview && <p className="muted" role="status">Checking existing transactions for possible duplicates...</p>}
-        {rowErrors.length > 0 && (
-          <section className="import-errors" aria-label="CSV validation errors">
-            <strong>{rowErrors.length} row{rowErrors.length === 1 ? "" : "s"} need correction and will not be imported.</strong>
-            {rowErrors.slice(0, 20).map((item) => <p key={item.rowNumber}>Row {item.rowNumber}: {item.message}</p>)}
-            {rowErrors.length > 20 && <p>Showing the first 20 errors.</p>}
-          </section>
-        )}
-        {duplicateRows.length > 0 && (
-          <div className="duplicate-warning" role="alert">
-            <strong>{duplicateRows.length} row{duplicateRows.length === 1 ? "" : "s"} may already exist.</strong>
-            <p>Possible matches are based on transaction date and amount or reference number. Review them before continuing.</p>
-            <label className="import-confirm">
-              <input type="checkbox" checked={confirmDuplicates} onChange={(event) => setConfirmDuplicates(event.target.checked)} />
-              I checked the warnings and want to import these rows anyway.
-            </label>
-          </div>
+        {(showRowErrors || showDuplicateWarning) && (
+          <NotificationPopup
+            kind="warning"
+            title={showDuplicateWarning ? "Review CSV warnings" : "CSV rows need correction"}
+            message={error || [
+              showDuplicateWarning ? `${duplicateRows.length} row${duplicateRows.length === 1 ? "" : "s"} may already exist.` : "",
+              showRowErrors ? `${rowErrors.length} row${rowErrors.length === 1 ? "" : "s"} will not be imported.` : "",
+            ].filter(Boolean).join(" ")}
+            onClose={() => { setShowRowErrors(false); setShowDuplicateWarning(false); setError(""); }}
+          >
+            {showRowErrors && rowErrors.length > 0 && (
+              <div className="import-errors">
+                {rowErrors.slice(0, 20).map((item) => <p key={item.rowNumber}>Row {item.rowNumber}: {item.message}</p>)}
+                {rowErrors.length > 20 && <p>Showing the first 20 errors.</p>}
+              </div>
+            )}
+            {showDuplicateWarning && (
+              <div className="duplicate-warning">
+                <p>Possible matches are based on transaction date and amount or reference number. Review them before continuing.</p>
+                <label className="import-confirm">
+                  <input type="checkbox" checked={confirmDuplicates} onChange={(event) => setConfirmDuplicates(event.target.checked)} />
+                  I checked the warnings and want to import these rows anyway.
+                </label>
+                <button type="button" className="secondary-action" onClick={() => { setShowDuplicateWarning(false); setShowRowErrors(false); setError(""); }}>
+                  Review import
+                </button>
+              </div>
+            )}
+          </NotificationPopup>
         )}
         {rows.length > 0 && (
           <section className="import-preview">

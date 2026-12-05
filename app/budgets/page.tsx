@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import AppSidebar from "@/components/app-sidebar";
+import NotificationPopup from "@/components/notification-popup";
 
 type Category = { _id: string; name: string; type: string; color: string };
 type Budget = {
@@ -231,7 +232,7 @@ export default function BudgetsPage() {
           </div>
         </header>
         <p className="muted budget-explainer">Each month has its own budget record. Select a month to review or print it; spending includes successful expenses only.</p>
-        {error && <p className="form-error" role="alert">{error}</p>}
+        {error && <NotificationPopup message={error} onClose={() => setError("")} />}
         {notice && <p className="form-notice" role="status">{notice}</p>}
 
         {data && (

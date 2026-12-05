@@ -3,6 +3,7 @@
 import { FormEvent, useState } from "react";
 import { signIn } from "next-auth/react";
 import Link from "next/link";
+import NotificationPopup from "@/components/notification-popup";
 
 export default function RegisterPage() {
   const [error, setError] = useState("");
@@ -67,7 +68,7 @@ export default function RegisterPage() {
             Password
             <input name="password" type="password" autoComplete="new-password" required minLength={8} maxLength={128} />
           </label>
-          {error && <p className="form-error">{error}</p>}
+          {error && <NotificationPopup message={error} onClose={() => setError("")} />}
           <button type="submit" disabled={loading}>{loading ? "Creating account..." : "Create account"}</button>
         </form>
         <p className="auth-footer">

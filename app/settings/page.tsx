@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ChangeEvent, FormEvent, useEffect, useRef, useState } from "react";
 import AppSidebar from "@/components/app-sidebar";
+import NotificationPopup from "@/components/notification-popup";
 import { decryptBackup, encryptBackup } from "@/app/settings/backup-crypto";
 
 export default function SettingsPage() {
@@ -301,7 +302,7 @@ export default function SettingsPage() {
             </button>
           </div>
         </section>
-        {error && <p className="form-error" role="alert">{error}</p>}
+        {error && <NotificationPopup message={error} onClose={() => setError("")} />}
         {notice && <p className="form-notice" role="status">{notice}</p>}
       </section>
     </main>

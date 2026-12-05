@@ -26,17 +26,24 @@ export async function GET(request: Request) {
 
     const escape = (value: unknown) => `"${String(value ?? "").replace(/"/g, '""')}"`;
     const rows = [
-      ["Date", "Person", "Type", "Amount", "Category", "Status", "Method", "Reference", "Description"].join(","),
+      ["Date", "Time", "Name", "Mobile", "Email", "Direction", "Type", "Amount", "Category", "Status", "Method", "Application", "Bank", "Reference", "Description", "Receipt URLs"].join(","),
       ...transactions.map((transaction) => [
         transaction.transactionDate.toISOString().slice(0, 10),
+        transaction.transactionTime,
         transaction.personName,
+        transaction.mobileNumber,
+        transaction.email,
+        transaction.transactionType === "income" ? "Received" : transaction.transactionType === "expense" ? "Sent" : "Transfer",
         transaction.transactionType,
         String(transaction.amount),
         transaction.categoryName,
         transaction.status,
         transaction.paymentMethod,
+        transaction.paymentApplication,
+        transaction.bankName,
         transaction.referenceNumber,
         transaction.description,
+        (transaction.receipts ?? []).map((receipt: { url: string }) => receipt.url).join(" "),
       ].map(escape).join(",")),
     ];
 

@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import AppSidebar from "@/components/app-sidebar";
+import NotificationPopup from "@/components/notification-popup";
 
 type Frequency = "weekly" | "monthly" | "yearly";
 type Template = {
@@ -152,7 +153,7 @@ export default function RecurringPage() {
           </button>
         </header>
         <p className="muted recurring-explainer">Generated entries are saved as pending for you to review; no payment is made automatically.</p>
-        {error && <p className="form-error" role="alert">{error}</p>}
+        {error && <NotificationPopup message={error} onClose={() => setError("")} />}
         {notice && <p className="form-notice" role="status">{notice}</p>}
 
         <form className="transaction-form recurring-form" onSubmit={addTemplate}>

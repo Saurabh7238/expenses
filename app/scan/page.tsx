@@ -8,6 +8,7 @@ import { createWorker } from "tesseract.js";
 import AppSidebar from "@/components/app-sidebar";
 import { transactionSchema } from "@/server/validation/transaction";
 import { TRANSACTION_CATEGORIES } from "@/lib/transaction-categories";
+import NotificationPopup from "@/components/notification-popup";
 
 type Draft = {
   amount: string;
@@ -330,6 +331,7 @@ function ScanPageContent() {
 
     setSaving(true);
     setError("");
+    setPossibleDuplicates([]);
 
     try {
       let receipt = uploadedReceipt;
@@ -405,7 +407,6 @@ function ScanPageContent() {
         </header>
 
         {contactNotReady && !contactError && <p className="scan-progress" role="status">Loading contact...</p>}
-        {contactError && <p className="form-error" role="alert">{contactError}</p>}
         {activeContact && (
           <p className="linked-contact-note">
             This receipt will be saved to <strong>{activeContact.name}</strong>&apos;s transaction history.
@@ -421,7 +422,6 @@ function ScanPageContent() {
         </div>
 
         {progress && <p className="scan-progress" role="status">{progress}</p>}
-        {error && <p className="form-error" role="alert">{error}</p>}
 
         {rawText && (
           <>
@@ -496,22 +496,6 @@ function ScanPageContent() {
                   />
                 </label>
               </fieldset>
-              {possibleDuplicates.length > 0 && (
-                <div className="duplicate-warning" role="alert">
-                  <strong>Possible duplicate transactions</strong>
-                  {possibleDuplicates.map((duplicate, index) => (
-                    <p key={`${duplicate.transactionDate}-${index}`}>
-                      {duplicate.personName || "Unnamed transaction"} · ₹{typeof duplicate.amount === "string" ? duplicate.amount : duplicate.amount?.$numberDecimal} · {duplicate.transactionDate ? new Date(duplicate.transactionDate).toLocaleDateString() : ""}
-                    </p>
-                  ))}
-                  <button type="button" className="header-action" onClick={(event) => {
-                    event.preventDefault();
-                    void saveTransaction(true);
-                  }} disabled={saving}>
-                    Save anyway — I verified this is a separate transaction
-                  </button>
-                </div>
-              )}
               <button type="submit" className="header-action" disabled={saving}>
                 {saving ? "Saving..." : "Confirm and save transaction"}
               </button>
@@ -524,6 +508,28 @@ function ScanPageContent() {
           </>
         )}
       </section>
+      {(error || contactError) && (
+        <NotificationPopup
+          kind={possibleDuplicates.length > 0 || contactError ? "warning" : "error"}
+          title={possibleDuplicates.length > 0 ? "Possible duplicate transaction" : contactError ? "Contact unavailable" : undefined}
+          message={error || contactError}
+          onClose={() => { setError(""); setContactError(""); setPossibleDuplicates([]); }}
+        >
+          {possibleDuplicates.length > 0 && (
+            <div className="duplicate-warning">
+              <strong>Matching transaction records</strong>
+              {possibleDuplicates.map((duplicate, index) => (
+                <p key={`${duplicate.transactionDate}-${index}`}>
+                  {duplicate.personName || "Unnamed transaction"} · ₹{typeof duplicate.amount === "string" ? duplicate.amount : duplicate.amount?.$numberDecimal ?? "0"} · {duplicate.transactionDate ? new Date(duplicate.transactionDate).toLocaleDateString() : ""}
+                </p>
+              ))}
+              <button type="button" className="header-action" onClick={() => void saveTransaction(true)} disabled={saving}>
+                {saving ? "Saving..." : "Save anyway — I verified this is separate"}
+              </button>
+            </div>
+          )}
+        </NotificationPopup>
+      )}
     </main>
   );
 }

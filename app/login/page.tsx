@@ -3,6 +3,7 @@
 import { signIn } from "next-auth/react";
 import { FormEvent, useState } from "react";
 import Link from "next/link";
+import NotificationPopup from "@/components/notification-popup";
 
 export default function LoginPage() {
   const [error, setError] = useState("");
@@ -53,7 +54,7 @@ export default function LoginPage() {
             <input name="twoFactorCode" type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={64} />
             <small>Leave blank unless two-factor authentication is enabled. Recovery codes also work here.</small>
           </label>
-          {error && <p className="form-error">{error}</p>}
+          {error && <NotificationPopup message={error} onClose={() => setError("")} />}
           <button type="submit" disabled={loading}>{loading ? "Signing in..." : "Sign in"}</button>
         </form>
         <p className="auth-footer">

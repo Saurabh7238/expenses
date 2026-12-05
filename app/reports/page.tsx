@@ -1,6 +1,7 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
+import { Download, SlidersHorizontal } from "lucide-react";
 import {
   Bar,
   BarChart,
@@ -15,6 +16,7 @@ import {
   YAxis,
 } from "recharts";
 import AppSidebar from "@/components/app-sidebar";
+import NotificationPopup from "@/components/notification-popup";
 
 type MonthReport = {
   month: string;
@@ -34,6 +36,25 @@ type DayReport = {
 
 type CategoryReport = { name: string; amount: string; count: number };
 type BreakdownReport = { name: string; amount: string; count: number };
+type TransactionReport = {
+  id: string;
+  date: string;
+  time: string;
+  name: string;
+  mobileNumber: string;
+  email: string;
+  amount: string;
+  type: "income" | "expense" | "transfer";
+  category: string;
+  status: "success" | "pending" | "failed" | "refunded";
+  paymentMethod: string;
+  referenceNumber: string;
+  paymentApplication: string;
+  bankName: string;
+  description: string;
+  receipts: string[];
+};
+type MonthFilters = { search: string; category: string; type: string; status: string };
 type Report = {
   year: number | null;
   period: { startDate: string; endDate: string };
@@ -80,6 +101,12 @@ function getActivityLevel(count: number) {
   return "low";
 }
 
+function formatDirection(type: TransactionReport["type"]) {
+  if (type === "income") return "Received";
+  if (type === "expense") return "Sent";
+  return "Transfer";
+}
+
 export default function ReportsPage() {
   const [year, setYear] = useState<number | null>(null);
   const [rangeStart, setRangeStart] = useState("");
@@ -90,6 +117,13 @@ export default function ReportsPage() {
   const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [showReportFilters, setShowReportFilters] = useState(false);
+  const [monthTransactions, setMonthTransactions] = useState<Record<string, TransactionReport[]>>({});
+  const [monthLoading, setMonthLoading] = useState<Record<string, boolean>>({});
+  const [monthErrors, setMonthErrors] = useState<Record<string, string>>({});
+  const [monthFiltersOpen, setMonthFiltersOpen] = useState<Record<string, boolean>>({});
+  const [monthFilters, setMonthFilters] = useState<Record<string, MonthFilters>>({});
+  const monthRequests = useRef(new Set<string>());
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -114,7 +148,16 @@ export default function ReportsPage() {
         .then(async (response) => {
           const body = await response.json().catch(() => null);
           if (!response.ok) throw new Error(body?.error ?? "Could not load report data.");
-          if (active) setReport(body);
+          if (active) {
+            setReport(body);
+            const groupedDays = groupDaysByMonth(body.days);
+            const latestMonthDays = groupedDays[groupedDays.length - 1]?.[1];
+            if (latestMonthDays?.length) {
+              const startDate = latestMonthDays[0].date;
+              const endDate = latestMonthDays[latestMonthDays.length - 1].date;
+              void loadMonthTransactions(`${startDate}_${endDate}`, startDate, endDate);
+            }
+          }
         })
         .catch((loadError: unknown) => {
           if (active) setError(loadError instanceof Error ? loadError.message : "Could not load report data.");
@@ -129,15 +172,50 @@ export default function ReportsPage() {
     };
   }, [year, rangeMode, rangeStart, rangeEnd]);
 
-  async function downloadCsv() {
+  async function loadMonthTransactions(key: string, startDate: string, endDate: string) {
+    if (monthRequests.current.has(key)) return;
+    monthRequests.current.add(key);
+    setMonthLoading((current) => ({ ...current, [key]: true }));
+    setMonthErrors((current) => ({ ...current, [key]: "" }));
+    setError("");
+    try {
+      const params = new URLSearchParams({ startDate, endDate });
+      const response = await fetch(`/api/reports/transactions?${params}`);
+      const body = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(body?.error ?? "Could not load monthly transaction details.");
+      setMonthTransactions((current) => ({ ...current, [key]: body.transactions }));
+    } catch (loadError) {
+      const message = loadError instanceof Error ? loadError.message : "Could not load monthly transaction details.";
+      setMonthErrors((current) => ({ ...current, [key]: message }));
+      setError(message);
+    } finally {
+      monthRequests.current.delete(key);
+      setMonthLoading((current) => ({ ...current, [key]: false }));
+    }
+  }
+
+  function updateMonthFilter(key: string, field: keyof MonthFilters, value: string) {
+    const defaults = { search: "", category: "", type: "", status: "" };
+    setMonthFilters((current) => ({
+      ...current,
+      [key]: {
+        ...(current[key] ?? defaults),
+        [field]: value,
+      },
+    }));
+  }
+
+  async function downloadCsv(startDate?: string, endDate?: string, filename?: string) {
     if (year === null) return;
     setDownloading(true);
     setError("");
     setNotice("");
     try {
-      const params = rangeMode === "custom"
-        ? new URLSearchParams({ startDate: rangeStart, endDate: rangeEnd })
-        : new URLSearchParams({ year: String(year) });
+      const params = startDate && endDate
+        ? new URLSearchParams({ startDate, endDate })
+        : rangeMode === "custom"
+          ? new URLSearchParams({ startDate: rangeStart, endDate: rangeEnd })
+          : new URLSearchParams({ year: String(year) });
       const response = await fetch(`/api/reports/csv?${params}`);
       if (!response.ok) {
         const body = await response.json().catch(() => null);
@@ -147,12 +225,16 @@ export default function ReportsPage() {
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `transactions-${rangeMode === "custom" ? `${rangeStart}-to-${rangeEnd}` : year}.csv`;
+      link.download = filename ?? `transactions-${rangeMode === "custom" ? `${rangeStart}-to-${rangeEnd}` : year}.csv`;
       document.body.appendChild(link);
       link.click();
       link.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      const periodLabel = rangeMode === "custom" ? `${rangeStart} to ${rangeEnd}` : String(year);
+      const periodLabel = startDate && endDate
+        ? `${startDate} to ${endDate}`
+        : rangeMode === "custom"
+          ? `${rangeStart} to ${rangeEnd}`
+          : String(year);
       setNotice(`Your ${periodLabel} transaction report has been downloaded.`);
     } catch (downloadError) {
       setError(downloadError instanceof Error ? downloadError.message : "Could not export your transactions.");
@@ -176,6 +258,24 @@ export default function ReportsPage() {
       <section className="workspace">
         <header className="workspace-header">
           <div><p className="eyebrow">Analytics</p><h1>Reports</h1></div>
+          <div className="report-toolbar">
+            <span className="report-period-label">
+              {rangeMode === "custom" ? `${rangeStart} – ${rangeEnd}` : year ?? "Loading"}
+            </span>
+            <button
+              type="button"
+              className="report-icon-button"
+              aria-label={showReportFilters ? "Hide report filters" : "Show report filters"}
+              aria-expanded={showReportFilters}
+              title={showReportFilters ? "Hide filters" : "Show filters"}
+              onClick={() => setShowReportFilters((current) => !current)}
+            >
+              <SlidersHorizontal size={19} aria-hidden="true" />
+            </button>
+            <button type="button" className="secondary-action report-print-button" onClick={() => window.print()}>Print / Save PDF</button>
+          </div>
+        </header>
+        {showReportFilters && (
           <div className="report-controls">
             <label className="report-year">Report year
               <select value={year ?? ""} disabled={year === null} onChange={(event) => { setRangeMode("year"); setYear(Number(event.target.value)); }}>
@@ -188,12 +288,13 @@ export default function ReportsPage() {
             <form className="report-range-form" onSubmit={applyCustomRange}>
               <label>From<input type="date" value={rangeStart} max={rangeEnd || undefined} onChange={(event) => setRangeStart(event.target.value)} required /></label>
               <label>To<input type="date" value={rangeEnd} min={rangeStart || undefined} onChange={(event) => setRangeEnd(event.target.value)} required /></label>
-              <button className="secondary-action" type="submit">Apply range</button>
+              <button className="report-icon-button" type="submit" aria-label="Apply date range" title="Apply date range">
+                <SlidersHorizontal size={18} aria-hidden="true" />
+              </button>
             </form>
-            <button type="button" className="secondary-action report-print-button" onClick={() => window.print()}>Print / Save PDF</button>
           </div>
-        </header>
-        {error && <p className="form-error" role="alert">{error}</p>}
+        )}
+        {error && <NotificationPopup message={error} onClose={() => setError("")} />}
         {notice && <p className="form-notice" role="status">{notice}</p>}
 
         {loadingReport || !report ? (
@@ -213,8 +314,30 @@ export default function ReportsPage() {
                     const monthReport = report.months.find((item) => item.month === month);
                     const transactionCount = monthReport?.transactionCount ?? 0;
                     const activityLevel = getActivityLevel(transactionCount);
+                    const startDate = days[0].date;
+                    const endDate = days[days.length - 1].date;
+                    const rangeKey = `${startDate}_${endDate}`;
+                    const records = monthTransactions[rangeKey];
+                    const filters = monthFilters[rangeKey] ?? { search: "", category: "", type: "", status: "" };
+                    const categories = Array.from(new Set((records ?? []).map((item) => item.category))).sort();
+                    const filteredRecords = (records ?? []).filter((item) => {
+                      const searchText = `${item.name} ${item.category} ${item.referenceNumber}`.toLocaleLowerCase();
+                      return (!filters.search || searchText.includes(filters.search.toLocaleLowerCase())) &&
+                        (!filters.category || item.category === filters.category) &&
+                        (!filters.type || item.type === filters.type) &&
+                        (!filters.status || item.status === filters.status);
+                    });
                     return (
-                      <details className="report-daily-month" key={month} open={month === latestReportMonth}>
+                      <details
+                        className="report-daily-month"
+                        key={month}
+                        open={month === latestReportMonth}
+                        onToggle={(event) => {
+                          if (event.currentTarget.open && !monthTransactions[rangeKey] && !monthLoading[rangeKey]) {
+                            void loadMonthTransactions(rangeKey, startDate, endDate);
+                          }
+                        }}
+                      >
                         <summary>
                           <strong>{formatMonth(month)}</strong>
                           <span className="report-month-range">{days[0].date.slice(-2)}–{days[days.length - 1].date.slice(-2)}</span>
@@ -243,6 +366,135 @@ export default function ReportsPage() {
                             </tbody>
                           </table>
                         </div>
+                        <section className="report-month-records" aria-label={`${formatMonth(month)} transaction records`}>
+                          <header>
+                            <div>
+                              <h3>Transaction details</h3>
+                              <p>
+                                {records ? `${filteredRecords.length} of ${records.length} records` : "Full transaction records for this month"} · All statuses are listed; totals above include successful transactions only.
+                              </p>
+                            </div>
+                            <div className="report-record-actions">
+                              <button
+                                type="button"
+                                className="report-icon-button"
+                                aria-label={monthFiltersOpen[rangeKey] ? `Hide ${formatMonth(month)} filters` : `Filter ${formatMonth(month)} records`}
+                                aria-expanded={Boolean(monthFiltersOpen[rangeKey])}
+                                title={monthFiltersOpen[rangeKey] ? "Hide filters" : "Filter records"}
+                                onClick={() => setMonthFiltersOpen((current) => ({ ...current, [rangeKey]: !current[rangeKey] }))}
+                              >
+                                <SlidersHorizontal size={17} aria-hidden="true" />
+                              </button>
+                              <button
+                                type="button"
+                                className="report-icon-button"
+                                aria-label={`Download ${formatMonth(month)} transaction details`}
+                                title="Download monthly details"
+                                onClick={() => void downloadCsv(startDate, endDate, `transactions-${month}.csv`)}
+                                disabled={downloading}
+                              >
+                                <Download size={17} aria-hidden="true" />
+                              </button>
+                            </div>
+                          </header>
+                          {monthFiltersOpen[rangeKey] && (
+                            <div className="report-month-filters">
+                              <label>Search name or reference
+                                <input
+                                  value={filters.search}
+                                  onChange={(event) => updateMonthFilter(rangeKey, "search", event.target.value)}
+                                  placeholder="Name, category, reference"
+                                />
+                              </label>
+                              <label>Category
+                                <select value={filters.category} onChange={(event) => updateMonthFilter(rangeKey, "category", event.target.value)}>
+                                  <option value="">All categories</option>
+                                  {categories.map((category) => <option key={category} value={category}>{category}</option>)}
+                                </select>
+                              </label>
+                              <label>Direction
+                                <select value={filters.type} onChange={(event) => updateMonthFilter(rangeKey, "type", event.target.value)}>
+                                  <option value="">All directions</option>
+                                  <option value="income">Received</option>
+                                  <option value="expense">Sent</option>
+                                  <option value="transfer">Transfer</option>
+                                </select>
+                              </label>
+                              <label>Status
+                                <select value={filters.status} onChange={(event) => updateMonthFilter(rangeKey, "status", event.target.value)}>
+                                  <option value="">All statuses</option>
+                                  <option value="success">Success</option>
+                                  <option value="pending">Pending</option>
+                                  <option value="failed">Failed</option>
+                                  <option value="refunded">Refunded</option>
+                                </select>
+                              </label>
+                            </div>
+                          )}
+                          {monthLoading[rangeKey] ? (
+                            <p className="muted" role="status">Loading transaction details...</p>
+                          ) : monthErrors[rangeKey] ? (
+                            <p className="muted report-record-retry">
+                              Could not load this month&apos;s details.
+                              <button type="button" className="secondary-action" onClick={() => void loadMonthTransactions(rangeKey, startDate, endDate)}>Try again</button>
+                            </p>
+                          ) : !records ? (
+                            <p className="muted" role="status">Open this month to load transaction details.</p>
+                          ) : filteredRecords.length === 0 ? (
+                            <p className="report-empty report-records-empty">
+                              {records.length === 0 ? "No transactions recorded for this month." : "No records match these filters."}
+                            </p>
+                          ) : (
+                            <div className="report-record-table-wrapper">
+                              <table className="report-record-table">
+                                <thead>
+                                  <tr>
+                                    <th scope="col">Date</th>
+                                    <th scope="col">Name</th>
+                                    <th scope="col">Category</th>
+                                    <th scope="col">Sent / received</th>
+                                    <th scope="col">Amount</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col">Method</th>
+                                    <th scope="col">Reference</th>
+                                    <th scope="col">More details</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {filteredRecords.map((item) => (
+                                    <tr key={item.id}>
+                                      <td>{item.date}{item.time && <small>{item.time}</small>}</td>
+                                      <td>{item.name || "Unspecified"}</td>
+                                      <td>{item.category}</td>
+                                      <td>{formatDirection(item.type)}</td>
+                                      <td className={item.type === "income" ? "report-record-income" : item.type === "expense" ? "report-record-expense" : ""}>
+                                        {item.type === "income" ? "+" : item.type === "expense" ? "−" : ""}{formatCurrency(item.amount)}
+                                      </td>
+                                      <td><span className={`status ${item.status}`}>{item.status}</span></td>
+                                      <td>{item.paymentMethod.replaceAll("_", " ")}</td>
+                                      <td>{item.referenceNumber || "—"}</td>
+                                      <td>
+                                        <details className="report-record-more">
+                                          <summary>View</summary>
+                                          <dl>
+                                            <div><dt>Description</dt><dd>{item.description || "—"}</dd></div>
+                                            <div><dt>Payment app</dt><dd>{item.paymentApplication || "—"}</dd></div>
+                                            <div><dt>Bank</dt><dd>{item.bankName || "—"}</dd></div>
+                                            <div><dt>Mobile</dt><dd>{item.mobileNumber || "—"}</dd></div>
+                                            <div><dt>Email</dt><dd>{item.email || "—"}</dd></div>
+                                          </dl>
+                                          {item.receipts.map((receipt) => (
+                                            <a key={receipt} href={receipt} target="_blank" rel="noreferrer">View receipt</a>
+                                          ))}
+                                        </details>
+                                      </td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          )}
+                        </section>
                       </details>
                     );
                   })}
