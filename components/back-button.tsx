@@ -45,7 +45,9 @@ export default function BackButton() {
   const pathname = usePathname();
   const target = getBackTarget(pathname);
 
-  if (!target) return null;
+  if (!target || pathname === "/login" || pathname === "/register" || pathname === "/dashboard") {
+    return null;
+  }
 
   const isSectionPage = sectionRoutes.some(
     (route) => pathname === route || pathname.startsWith(`${route}/`),

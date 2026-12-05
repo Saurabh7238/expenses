@@ -52,7 +52,7 @@ body {
 .secondary-link { border: 1px solid #d1d5db; color: #111827; background: white; }
 .demo-entry-note { margin-top: 14px; color: #64748b; font-size: 13px; }
 .demo-page { min-height: 100vh; background: #f8fafc; color: #0f172a; }
-.demo-header { display: flex; min-height: 66px; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid #e5e7eb; padding: 10px clamp(16px, 4vw, 36px) 10px 90px; background: white; }
+.demo-header { display: flex; min-height: 66px; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid #e5e7eb; padding: 10px clamp(16px, 4vw, 36px) 10px 104px; background: white; }
 .demo-brand { color: #111827; font-size: 18px; font-weight: 850; text-decoration: none; }
 .demo-badge { border-radius: 999px; padding: 7px 10px; background: #eef2ff; color: #4338ca; font-size: 11px; font-weight: 800; text-align: center; }
 .demo-workspace { width: min(1200px, 100%); margin: 0 auto; padding: 28px clamp(16px, 3vw, 32px) 42px; }
@@ -123,6 +123,7 @@ body {
 .signout:hover { background: #fef2f2; color: #b91c1c; }
 .workspace { min-width: 0; padding: 32px; }
 .workspace-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 24px; padding-left: 76px; }
+.workspace-header.dashboard-header { padding-left: 0; }
 .workspace-header h1 { margin: 4px 0 0; font-size: 28px; letter-spacing: -0.03em; }
 .header-action { display: inline-flex; align-items: center; gap: 8px; min-height: 42px; border-radius: 9px; padding: 0 14px; background: #111827; color: white; text-decoration: none; font-size: 14px; font-weight: 750; }
 .page-back-button { position: fixed; z-index: 30; top: 14px; left: 14px; display: inline-flex; min-height: 40px; align-items: center; gap: 7px; border: 1px solid #cbd5e1; border-radius: 9px; padding: 0 11px; background: white; color: #334155; box-shadow: 0 2px 8px rgba(15, 23, 42, .08); font-size: 13px; font-weight: 750; text-decoration: none; }
@@ -176,7 +177,7 @@ body {
   .mobile-more .sidebar-link.active { background: #eef2ff; color: #4338ca; }
   .mobile-more .signout { display: flex; width: 100%; min-height: 42px; margin: 0; border-top: 1px solid #e5e7eb; border-radius: 0; padding: 8px 10px 0; }
   .workspace { padding: 20px 16px; }
-  .workspace-header { padding-left: 76px; }
+  .workspace-header { padding-left: 88px; }
   .page-back-button-section { left: 12px; }
   .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pwa-prompt { right: 10px; bottom: calc(88px + env(safe-area-inset-bottom)); left: 10px; justify-content: space-between; max-width: none; }
@@ -189,7 +190,7 @@ body {
   .workspace-header > .header-action { width: 100%; justify-content: center; font-size: 14px; }
   .metric-card { min-height: 104px; padding: 14px; }
   .metric-card strong { font-size: clamp(16px, 5vw, 22px); overflow-wrap: anywhere; }
-  .demo-header { flex-wrap: wrap; padding-left: 86px; }
+  .demo-header { flex-wrap: wrap; padding-left: 100px; }
   .demo-badge { order: 3; width: 100%; }
   .demo-title { align-items: stretch; flex-direction: column; }
   .demo-title .header-action { width: 100%; justify-content: center; }

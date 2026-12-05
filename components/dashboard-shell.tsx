@@ -73,7 +73,7 @@ export default function DashboardShell({
       <AppSidebar />
 
       <section className="workspace">
-        <header className="workspace-header">
+        <header className="workspace-header dashboard-header">
           <div>
             <p className="eyebrow">Overview</p>
             <h1>Good to see you, {name}</h1>
