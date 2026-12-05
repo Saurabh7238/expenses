@@ -1,0 +1,232 @@
+"use client";
+
+import { FormEvent, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import AppSidebar from "@/components/app-sidebar";
+
+type TransactionType = "income" | "expense" | "transfer";
+type PaymentMethod = "upi" | "bank_transfer" | "cash" | "card" | "other";
+
+type RecipientSuggestion = {
+  contactId: string;
+  name: string;
+  mobileNumber: string;
+  email: string;
+  categoryName: string;
+  transactionType: TransactionType;
+  paymentMethod: PaymentMethod;
+  paymentApplication: string;
+  bankName: string;
+};
+
+type Draft = {
+  personName: string;
+  mobileNumber: string;
+  email: string;
+  amount: string;
+  transactionType: TransactionType;
+  categoryName: string;
+  paymentMethod: PaymentMethod;
+  status: "success" | "pending" | "failed" | "refunded";
+  transactionDate: string;
+  transactionTime: string;
+  referenceNumber: string;
+  paymentApplication: string;
+  bankName: string;
+  description: string;
+};
+
+const emptyDraft: Draft = {
+  personName: "",
+  mobileNumber: "",
+  email: "",
+  amount: "",
+  transactionType: "expense",
+  categoryName: "Other",
+  paymentMethod: "upi",
+  status: "success",
+  transactionDate: "",
+  transactionTime: "",
+  referenceNumber: "",
+  paymentApplication: "",
+  bankName: "",
+  description: "",
+};
+
+function normalizeName(value: string) {
+  return value.toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+export default function AddTransactionPage() {
+  const router = useRouter();
+  const [draft, setDraft] = useState<Draft>(emptyDraft);
+  const [selectedContactId, setSelectedContactId] = useState("");
+  const [suggestions, setSuggestions] = useState<RecipientSuggestion[]>([]);
+  const [suggestionsError, setSuggestionsError] = useState("");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const now = new Date();
+    const localDate = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    const initialType = new URLSearchParams(window.location.search).get("type");
+    const dateTimer = window.setTimeout(() => {
+      setDraft((current) => ({
+        ...current,
+        transactionDate: localDate,
+        ...(initialType === "income" ? { transactionType: "income" } : {}),
+      }));
+    }, 0);
+
+    let active = true;
+    fetch("/api/transactions/suggestions")
+      .then(async (response) => {
+        const body = await response.json().catch(() => null);
+        if (!response.ok) throw new Error(body?.error ?? "Could not load saved recipient suggestions.");
+        if (active) setSuggestions(body.suggestions);
+      })
+      .catch((loadError: unknown) => {
+        if (active) setSuggestionsError(loadError instanceof Error ? loadError.message : "Could not load saved recipient suggestions.");
+      });
+    return () => {
+      active = false;
+      window.clearTimeout(dateTimer);
+    };
+  }, []);
+
+  function update<K extends keyof Draft>(key: K, value: Draft[K]) {
+    setDraft((current) => ({ ...current, [key]: value }));
+  }
+
+  function updatePersonName(value: string) {
+    const suggestion = suggestions.find((item) => normalizeName(item.name) === normalizeName(value));
+    setDraft((current) => ({
+      ...current,
+      personName: value,
+      ...(suggestion ? {
+        mobileNumber: suggestion.mobileNumber,
+        email: suggestion.email,
+        categoryName: suggestion.categoryName,
+        transactionType: suggestion.transactionType,
+        paymentMethod: suggestion.paymentMethod,
+        paymentApplication: suggestion.paymentApplication,
+        bankName: suggestion.bankName,
+      } : {}),
+    }));
+    setSelectedContactId(suggestion?.contactId ?? "");
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setLoading(true);
+    setError("");
+    try {
+      const response = await fetch("/api/transactions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...draft,
+          ...(selectedContactId ? { contactId: selectedContactId } : {}),
+          idempotencyKey: crypto.randomUUID(),
+        }),
+      });
+      const body = await response.json().catch(() => null);
+      if (!response.ok) {
+        setError(body?.error ?? "Could not save transaction.");
+        return;
+      }
+
+      router.push("/transactions");
+      router.refresh();
+    } catch {
+      setError("Could not reach the server. Your transaction details are still here; try again.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <main className="app-shell">
+      <AppSidebar />
+      <section className="workspace transaction-workspace">
+        <header className="workspace-header">
+          <div>
+            <p className="eyebrow">Transactions</p>
+            <h1>Add transaction</h1>
+          </div>
+          <Link href="/transactions" className="secondary-action">Back to transactions</Link>
+        </header>
+        {suggestionsError && <p className="form-error" role="status">{suggestionsError}</p>}
+        <form className="transaction-form" onSubmit={submit}>
+          <fieldset>
+            <legend>Transaction details</legend>
+            <label>
+              Person / business
+              <input
+                name="personName"
+                list="recipient-suggestions"
+                value={draft.personName}
+                onChange={(event) => updatePersonName(event.target.value)}
+                maxLength={200}
+                autoComplete="off"
+              />
+              <datalist id="recipient-suggestions">
+                {suggestions.map((suggestion) => <option key={`${suggestion.name}-${suggestion.contactId}`} value={suggestion.name} />)}
+              </datalist>
+              <small className="recipient-suggestion-note">Choose a saved recipient to prefill their contact and recent transaction details.</small>
+            </label>
+            <label>Amount<input name="amount" value={draft.amount} onChange={(event) => update("amount", event.target.value)} inputMode="decimal" placeholder="0.00" pattern="\d+(?:\.\d{1,2})?" required /></label>
+            <label>Type
+              <select name="transactionType" value={draft.transactionType} onChange={(event) => update("transactionType", event.target.value as TransactionType)} required>
+                <option value="expense">Expense</option>
+                <option value="income">Income</option>
+                <option value="transfer">Transfer</option>
+              </select>
+            </label>
+            <label>Category<input name="categoryName" value={draft.categoryName} onChange={(event) => update("categoryName", event.target.value)} required maxLength={100} /></label>
+            <label>Payment method
+              <select name="paymentMethod" value={draft.paymentMethod} onChange={(event) => update("paymentMethod", event.target.value as PaymentMethod)} required>
+                <option value="upi">UPI</option>
+                <option value="bank_transfer">Bank transfer</option>
+                <option value="cash">Cash</option>
+                <option value="card">Card</option>
+                <option value="other">Other</option>
+              </select>
+            </label>
+            <label>Status
+              <select name="status" value={draft.status} onChange={(event) => update("status", event.target.value as Draft["status"])}>
+                <option value="success">Success</option>
+                <option value="pending">Pending</option>
+                <option value="failed">Failed</option>
+                <option value="refunded">Refunded</option>
+              </select>
+            </label>
+            <label>Date<input name="transactionDate" type="date" value={draft.transactionDate} onChange={(event) => update("transactionDate", event.target.value)} required /></label>
+            <label>Time<input name="transactionTime" type="time" value={draft.transactionTime} onChange={(event) => update("transactionTime", event.target.value)} /></label>
+          </fieldset>
+          <fieldset>
+            <legend>Reference</legend>
+            <label>Mobile number<input name="mobileNumber" value={draft.mobileNumber} onChange={(event) => update("mobileNumber", event.target.value)} maxLength={30} autoComplete="tel" readOnly={Boolean(selectedContactId)} /></label>
+            <label>Email<input name="email" type="email" value={draft.email} onChange={(event) => update("email", event.target.value)} autoComplete="email" readOnly={Boolean(selectedContactId)} /></label>
+            <label>UTR / reference<input name="referenceNumber" value={draft.referenceNumber} onChange={(event) => update("referenceNumber", event.target.value)} maxLength={200} /></label>
+            <label>Payment application<input name="paymentApplication" value={draft.paymentApplication} onChange={(event) => update("paymentApplication", event.target.value)} maxLength={100} /></label>
+            <label>Bank<input name="bankName" value={draft.bankName} onChange={(event) => update("bankName", event.target.value)} maxLength={100} /></label>
+            <label className="full-field">Description
+              <select name="description" value={draft.description} onChange={(event) => update("description", event.target.value)}>
+                <option value="">Select a description</option>
+                <option value="Food/Meal">Food / meal</option>
+                <option value="Travel/Ticket">Travel / ticket</option>
+                <option value="Advance">Advance</option>
+              </select>
+            </label>
+          </fieldset>
+          {error && <p className="form-error" role="alert">{error}</p>}
+          <button type="submit" className="header-action" disabled={loading}>
+            {loading ? "Saving..." : "Save transaction"}
+          </button>
+        </form>
+      </section>
+    </main>
+  );
+}

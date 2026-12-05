@@ -1,0 +1,531 @@
+"use client";
+
+import { ChangeEvent, useEffect, useRef, useState } from "react";
+import { Suspense } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import Image from "next/image";
+import { createWorker } from "tesseract.js";
+import AppSidebar from "@/components/app-sidebar";
+import { transactionSchema } from "@/server/validation/transaction";
+
+type Draft = {
+  amount: string;
+  transactionDate: string;
+  transactionTime: string;
+  personName: string;
+  transactionType: "" | "income" | "expense" | "transfer";
+  status: "" | "success" | "pending" | "failed" | "refunded";
+  paymentMethod: "" | "upi" | "bank_transfer" | "cash" | "card" | "other";
+  bankName: string;
+  referenceNumber: string;
+  paymentApplication: string;
+  categoryName: string;
+  description: string;
+};
+
+type Duplicate = { personName?: string; amount?: { $numberDecimal?: string } | string; transactionDate?: string };
+type LinkedContact = { id: string; name: string; mobileNumber: string; email: string };
+
+const emptyDraft: Draft = {
+  amount: "",
+  transactionDate: "",
+  transactionTime: "",
+  personName: "",
+  transactionType: "",
+  status: "",
+  paymentMethod: "",
+  bankName: "",
+  referenceNumber: "",
+  paymentApplication: "",
+  categoryName: "Other",
+  description: "",
+};
+
+const MAX_FILE_SIZE = 4 * 1024 * 1024;
+type UploadedReceipt = {
+  provider: "gridfs";
+  url: string;
+  storageKey: string;
+  mimeType: "image/jpeg" | "image/png" | "image/webp";
+  fileSize: number;
+};
+
+async function validateImage(file: File) {
+  if (file.size > MAX_FILE_SIZE) throw new Error("Image must be 4 MB or smaller to save with a transaction.");
+
+  const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  const jpeg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  const png = bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+  const webp =
+    String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" &&
+    String.fromCharCode(...bytes.slice(8, 12)) === "WEBP";
+
+  if (!jpeg && !png && !webp) {
+    throw new Error("That file is not a supported JPEG, PNG, or WEBP image.");
+  }
+}
+
+function extractDraft(text: string): Partial<Draft> {
+  const normalized = text.replace(/\u00a0/g, " ").replace(/[ \t]+/g, " ");
+  const extracted: Partial<Draft> = {};
+
+  const paidToSection = normalized.match(
+    /(?:paid\s+to|received\s+from|sent\s+to)\b([\s\S]{0,240}?)(?=\n\s*(?:banking\s+name|transfer\s+details|phonepe\s+transaction|utr\b|debited\s+from)|$)/i,
+  )?.[1];
+  const trailingAmountPattern =
+    /(?:^|\s)(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)\s*$/;
+  const paymentLines = paidToSection?.split(/\r?\n/) ?? [];
+  const recipientLine = paymentLines.find(
+    (line) => /\p{L}/u.test(line) && !line.includes("+") && !/^\s*(?:\+?\d|[xX*•])/u.test(line),
+  );
+  const dateMatch =
+    normalized.match(/\b(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})\b/) ??
+    normalized.match(/\b(\d{4})[/-](\d{1,2})[/-](\d{1,2})\b/);
+  const namedDateMatch = normalized.match(
+    /\b(\d{1,2})\s+(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+(\d{4})\b/i,
+  );
+  if (dateMatch) {
+    let year: number;
+    let month: number;
+    let day: number;
+    if (dateMatch[1].length === 4) {
+      year = Number(dateMatch[1]);
+      month = Number(dateMatch[2]);
+      day = Number(dateMatch[3]);
+    } else {
+      day = Number(dateMatch[1]);
+      month = Number(dateMatch[2]);
+      year = Number(dateMatch[3]);
+      if (year < 100) year += year < 70 ? 2000 : 1900;
+    }
+    const date = new Date(Date.UTC(year, month - 1, day));
+    if (
+      date.getUTCFullYear() === year &&
+      date.getUTCMonth() === month - 1 &&
+      date.getUTCDate() === day
+    ) {
+      extracted.transactionDate = `${year.toString().padStart(4, "0")}-${month.toString().padStart(2, "0")}-${day.toString().padStart(2, "0")}`;
+    }
+  } else if (namedDateMatch) {
+    const monthIndex = new Date(`${namedDateMatch[2]} 1, 2000`).getMonth();
+    const day = Number(namedDateMatch[1]);
+    const year = Number(namedDateMatch[3]);
+    const date = new Date(Date.UTC(year, monthIndex, day));
+    if (date.getUTCMonth() === monthIndex && date.getUTCDate() === day) {
+      extracted.transactionDate = `${year}-${(monthIndex + 1).toString().padStart(2, "0")}-${day.toString().padStart(2, "0")}`;
+    }
+  }
+
+  const timeMatch = normalized.match(/\b(1[0-2]|0?[1-9]):([0-5]\d)\s*(AM|PM)\b/i);
+  if (timeMatch) {
+    let hour = Number(timeMatch[1]) % 12;
+    if (timeMatch[3].toUpperCase() === "PM") hour += 12;
+    extracted.transactionTime = `${hour.toString().padStart(2, "0")}:${timeMatch[2]}`;
+  } else {
+    const twentyFourHourMatch = normalized.match(/\b([01]\d|2[0-3]):([0-5]\d)\b/);
+    if (twentyFourHourMatch) extracted.transactionTime = `${twentyFourHourMatch[1]}:${twentyFourHourMatch[2]}`;
+  }
+
+  const referenceMatch =
+    normalized.match(/\bUTR(?:\s*(?:no|number))?\s*[:#\-]?\s*([A-Z0-9]{8,30})/i) ??
+    normalized.match(
+      /(?:UPI\s*(?:ref(?:erence)?|transaction\s*id)|transaction\s*id|reference\s*(?:no|number)?)\s*[:#\-]?\s*([A-Z0-9]{8,30})/i,
+    );
+  if (referenceMatch?.[1]) extracted.referenceNumber = referenceMatch[1];
+
+  const bankNameMatch = normalized.match(
+    /\b(?:bank(?:ing)?\s+name)\s*[:\-]?\s*([^\r\n]+)|\bbank\s*[:\-]\s*([^\r\n]+)/i,
+  );
+  const bankName = (bankNameMatch?.[1] ?? bankNameMatch?.[2] ?? normalized.match(/\b(bank\s+of\s+[^\r\n]+)/i)?.[1])?.trim();
+  if (bankName && bankName.length <= 100) extracted.bankName = bankName;
+
+  if (recipientLine) {
+    const withoutTrailingAmount = recipientLine.replace(trailingAmountPattern, "").trim();
+    const recipient = withoutTrailingAmount.replace(/^[a-z]{1,2}\s+(?=[A-Z]\s|[A-Z][a-z])/u, "").trim();
+    if (recipient && recipient.length <= 200) extracted.personName = recipient;
+  }
+
+  if (/\b(paid\s+to|debited\s+from|sent\s+to)\b/i.test(normalized)) {
+    extracted.transactionType = "expense";
+  } else if (/\b(received\s+from|credited\s+to|money\s+received)\b/i.test(normalized)) {
+    extracted.transactionType = "income";
+  }
+
+  if (/\b(refunded|refund successful)\b/i.test(normalized)) extracted.status = "refunded";
+  else if (/\b(failed|failure|declined)\b/i.test(normalized)) extracted.status = "failed";
+  else if (/\b(pending|processing)\b/i.test(normalized)) extracted.status = "pending";
+  else if (/\b(successful|success|paid|payment complete|transaction complete)\b/i.test(normalized)) {
+    extracted.status = "success";
+  }
+
+  if (/\bUPI\b/i.test(normalized)) extracted.paymentMethod = "upi";
+  else if (/\b(cash|cash paid)\b/i.test(normalized)) extracted.paymentMethod = "cash";
+  else if (/\b(visa|mastercard|credit card|debit card|card payment)\b/i.test(normalized)) {
+    extracted.paymentMethod = "card";
+  } else if (/\b(bank transfer|NEFT|RTGS|IMPS)\b/i.test(normalized)) {
+    extracted.paymentMethod = "bank_transfer";
+  }
+
+  if (/\b(Google Pay|GPay)\b/i.test(normalized)) extracted.paymentApplication = "Google Pay";
+  else if (/\bPhonePe\b/i.test(normalized)) extracted.paymentApplication = "PhonePe";
+  else if (/\bPaytm\b/i.test(normalized)) extracted.paymentApplication = "Paytm";
+  if (extracted.paymentApplication && !extracted.paymentMethod) extracted.paymentMethod = "upi";
+
+  return extracted;
+}
+
+function formatValidationIssues(issues: ReadonlyArray<{ path: readonly PropertyKey[]; message: string }>) {
+  return issues
+    .map((issue) => `${issue.path.length > 0 ? issue.path.map(String).join(".") : "transaction"}: ${issue.message}`)
+    .join("; ");
+}
+
+function ScanPageContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const contactId = searchParams.get("contactId");
+  const [file, setFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const previewRef = useRef<string | null>(null);
+  const [draft, setDraft] = useState<Draft>(emptyDraft);
+  const [confidence, setConfidence] = useState<number | null>(null);
+  const [progress, setProgress] = useState("");
+  const [processing, setProcessing] = useState(false);
+  const [rawText, setRawText] = useState("");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [possibleDuplicates, setPossibleDuplicates] = useState<Duplicate[]>([]);
+  const [uploadedReceipt, setUploadedReceipt] = useState<UploadedReceipt | null>(null);
+  const [linkedContact, setLinkedContact] = useState<LinkedContact | null>(null);
+  const [contactError, setContactError] = useState("");
+  const activeContact = contactId && linkedContact?.id === contactId ? linkedContact : null;
+  const contactNotReady = Boolean(contactId && !activeContact);
+
+  useEffect(() => () => {
+    if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    if (!contactId) return;
+    void fetch(`/api/contacts/${encodeURIComponent(contactId)}`)
+      .then(async (response) => {
+        const body = await response.json().catch(() => null);
+        if (!response.ok) throw new Error(body?.error ?? "Could not load this contact.");
+        if (!active) return;
+        setLinkedContact(body.contact);
+        setContactError("");
+        setDraft((current) => ({ ...current, personName: body.contact.name }));
+      })
+      .catch((loadError: unknown) => {
+        if (active) setContactError(loadError instanceof Error ? loadError.message : "Could not load this contact.");
+      });
+    return () => { active = false; };
+  }, [contactId]);
+
+  function setPreview(selected: File | null) {
+    if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+    previewRef.current = selected ? URL.createObjectURL(selected) : null;
+    setPreviewUrl(previewRef.current);
+  }
+
+  async function onFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const selected = event.target.files?.[0] ?? null;
+    if (uploadedReceipt) {
+      void fetch(`/api/receipts/${uploadedReceipt.storageKey}`, { method: "DELETE" })
+        .then((response) => {
+          if (!response.ok) console.warn("Could not clean up an unused receipt upload");
+        })
+        .catch(() => console.warn("Could not clean up an unused receipt upload"));
+      setUploadedReceipt(null);
+    }
+    setError("");
+    setDraft({ ...emptyDraft, personName: activeContact?.name ?? "" });
+    setRawText("");
+    setConfidence(null);
+    setPossibleDuplicates([]);
+    if (!selected) {
+      setFile(null);
+      setPreview(null);
+      return;
+    }
+    try {
+      await validateImage(selected);
+      setFile(selected);
+      setPreview(selected);
+    } catch (validationError) {
+      setFile(null);
+      setPreview(null);
+      setError(validationError instanceof Error ? validationError.message : "Could not read this file.");
+      event.target.value = "";
+    }
+  }
+
+  async function runOcr() {
+    if (!file) return;
+    setError("");
+    setProcessing(true);
+    setProgress("Starting OCR...");
+
+    try {
+      const worker = await createWorker("eng+hin", undefined, {
+        logger: (message) => {
+          if (message.status === "recognizing text") {
+            setProgress(`Reading text: ${Math.round(message.progress * 100)}%`);
+          } else {
+            setProgress(message.status);
+          }
+        },
+      });
+
+      try {
+        const result = await worker.recognize(file);
+        const text = result.data.text.trim();
+        setRawText(text);
+        setConfidence(Math.round(result.data.confidence));
+        setDraft((current) => ({
+          ...current,
+          ...extractDraft(text),
+          ...(activeContact ? { personName: activeContact.name } : {}),
+        }));
+        if (!text) setError("No readable text was found. Try a clearer, uncropped image.");
+        else setProgress("Extraction ready. Review every field before saving.");
+      } finally {
+        await worker.terminate();
+      }
+    } catch {
+      setProgress("");
+      setError("OCR could not start. Check your internet connection so the English/Hindi OCR data can load, then try again.");
+    } finally {
+      setProcessing(false);
+    }
+  }
+
+  function update<K extends keyof Draft>(key: K, value: Draft[K]) {
+    setDraft((current) => ({ ...current, [key]: value }));
+  }
+
+  async function saveTransaction(confirmDuplicate = false) {
+    if (contactId && !activeContact) {
+      setError(contactError || "Wait for the selected contact to load before saving.");
+      return;
+    }
+    if (!file) {
+      setError("Choose a receipt image before saving this scanned transaction.");
+      return;
+    }
+    const idempotencyKey = crypto.randomUUID();
+    const basePayload = transactionSchema.safeParse({
+      ...draft,
+      ...(activeContact ? { contactId: activeContact.id } : {}),
+      idempotencyKey,
+      confirmDuplicate,
+      receipts: [],
+    });
+    if (!basePayload.success) {
+      setError(`Review the transaction fields: ${formatValidationIssues(basePayload.error.issues)}`);
+      return;
+    }
+
+    setSaving(true);
+    setError("");
+
+    try {
+      let receipt = uploadedReceipt;
+      if (!receipt) {
+        const uploadForm = new FormData();
+        uploadForm.append("file", file);
+        const uploadResponse = await fetch("/api/receipts/upload", {
+          method: "POST",
+          body: uploadForm,
+        });
+        const uploadBody = await uploadResponse.json().catch(() => null);
+        if (!uploadResponse.ok || !uploadBody?.receipt) {
+          setError(uploadBody?.error ?? "Could not save the receipt image.");
+          return;
+        }
+        receipt = uploadBody.receipt as UploadedReceipt;
+        setUploadedReceipt(receipt);
+      }
+
+      const requestPayload = transactionSchema.safeParse({
+        ...basePayload.data,
+        receipts: [{ storageKey: receipt.storageKey }],
+      });
+      if (!requestPayload.success) {
+        setError(`Review the transaction fields: ${formatValidationIssues(requestPayload.error.issues)}`);
+        return;
+      }
+
+      const response = await fetch("/api/transactions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(requestPayload.data),
+      });
+      const body = await response.json().catch(() => null);
+
+      if (response.status === 409 && body?.possibleDuplicates) {
+        setPossibleDuplicates(body.possibleDuplicates);
+        setError("This may be a duplicate transaction. Confirm below if this is a legitimate repeat.");
+        return;
+      }
+      if (!response.ok) {
+        const fieldErrors = body?.fields as Record<string, string[]> | undefined;
+        const detail = Array.isArray(body?.details)
+          ? formatValidationIssues(body.details.map((item: { field: string; message: string }) => ({
+            path: [item.field],
+            message: item.message,
+          })))
+          : fieldErrors
+            ? Object.entries(fieldErrors).map(([field, messages]) => `${field}: ${messages.join(", ")}`).join("; ")
+            : "";
+        setError(detail ? `${body?.error ?? "Invalid transaction details"} — ${detail}` : body?.error ?? "Could not save this transaction.");
+        return;
+      }
+
+      router.push(activeContact ? `/contacts/${activeContact.id}` : "/transactions");
+      router.refresh();
+    } catch {
+      setError("Could not reach the server. Your extracted draft is still here; try saving again.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <main className="app-shell">
+      <AppSidebar />
+      <section className="workspace transaction-workspace">
+        <header className="workspace-header">
+          <div>
+            <p className="eyebrow">Receipt scanner</p>
+            <h1>{activeContact ? `Scan for ${activeContact.name}` : "Scan receipt"}</h1>
+          </div>
+        </header>
+
+        {contactNotReady && !contactError && <p className="scan-progress" role="status">Loading contact...</p>}
+        {contactError && <p className="form-error" role="alert">{contactError}</p>}
+        {activeContact && (
+          <p className="linked-contact-note">
+            This receipt will be saved to <strong>{activeContact.name}</strong>&apos;s transaction history.
+          </p>
+        )}
+        <div className="scan-drop">
+          <input type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" onChange={onFileChange} disabled={contactNotReady} />
+          <strong>{file?.name ?? "Choose a receipt or payment screenshot"}</strong>
+          <span>JPEG, PNG, WEBP · Up to 4 MB · OCR runs in your browser</span>
+          <button type="button" className="header-action" onClick={runOcr} disabled={!file || processing || contactNotReady}>
+            {processing ? "Reading..." : "Extract details"}
+          </button>
+        </div>
+
+        {progress && <p className="scan-progress" role="status">{progress}</p>}
+        {error && <p className="form-error" role="alert">{error}</p>}
+
+        {rawText && (
+          <>
+            <p className="scan-confidence">OCR confidence: {confidence}% · Extracted text and fields may be incorrect; review before saving.</p>
+            <div className="scan-results">
+              <aside className="receipt-preview">
+                {previewUrl && (
+                  <Image
+                    src={previewUrl}
+                    alt="Receipt selected for this transaction"
+                    width={1200}
+                    height={1600}
+                    unoptimized
+                  />
+                )}
+                <div>
+                  <strong>Receipt image</strong>
+                  <p>{file?.name}</p>
+                  <span>The original image will be saved with this transaction.</span>
+                  {previewUrl && <a href={previewUrl} download={file?.name}>Download original</a>}
+                </div>
+              </aside>
+              <form className="transaction-form scan-review-form" onSubmit={(event) => { event.preventDefault(); void saveTransaction(); }}>
+              <fieldset>
+                <legend>Review extracted transaction</legend>
+                <label>Amount
+                  <input
+                    type="text"
+                    value={draft.amount}
+                    onFocus={(event) => event.currentTarget.select()}
+                    onClick={(event) => event.currentTarget.select()}
+                    onChange={(event) => update("amount", event.target.value)}
+                    inputMode="decimal"
+                    pattern="\d+(?:\.\d{1,2})?"
+                    required
+                  />
+                  <small>Amount is not read by OCR. Enter it manually.</small>
+                </label>
+                <label>Transaction date<input value={draft.transactionDate} onChange={(event) => update("transactionDate", event.target.value)} type="date" required /></label>
+                <label>Time<input value={draft.transactionTime} onChange={(event) => update("transactionTime", event.target.value)} type="time" /></label>
+                <label>{activeContact ? "Contact" : "Person / business"}<input value={draft.personName} onChange={(event) => update("personName", event.target.value)} maxLength={200} readOnly={Boolean(activeContact)} /></label>
+                <label>Transaction type
+                  <select value={draft.transactionType} onChange={(event) => update("transactionType", event.target.value as Draft["transactionType"])} required>
+                    <option value="">Select type</option><option value="income">Income</option><option value="expense">Expense</option><option value="transfer">Transfer</option>
+                  </select>
+                </label>
+                <label>Status
+                  <select value={draft.status} onChange={(event) => update("status", event.target.value as Draft["status"])} required>
+                    <option value="">Select or verify status</option><option value="success">Success</option><option value="pending">Pending</option><option value="failed">Failed</option><option value="refunded">Refunded</option>
+                  </select>
+                </label>
+                <label>Payment method
+                  <select value={draft.paymentMethod} onChange={(event) => update("paymentMethod", event.target.value as Draft["paymentMethod"])} required>
+                    <option value="">Select method</option><option value="upi">UPI</option><option value="bank_transfer">Bank transfer</option><option value="cash">Cash</option><option value="card">Card</option><option value="other">Other</option>
+                  </select>
+                </label>
+                <label>Category<input value={draft.categoryName} onChange={(event) => update("categoryName", event.target.value)} required maxLength={100} /><small>Not shown on this receipt; choose the category that fits.</small></label>
+                <label>UTR / reference<input value={draft.referenceNumber} onChange={(event) => update("referenceNumber", event.target.value)} maxLength={200} /></label>
+                <label>Bank<input value={draft.bankName ?? ""} onChange={(event) => update("bankName", event.target.value)} maxLength={100} /></label>
+                <label>Payment application<input value={draft.paymentApplication} onChange={(event) => update("paymentApplication", event.target.value)} maxLength={100} /></label>
+                <label className="full-field">Description
+                  <select value={draft.description} onChange={(event) => update("description", event.target.value)}>
+                    <option value="">Select a description</option>
+                    <option value="Food/Meal">Food / meal</option>
+                    <option value="Travel/Ticket">Travel / ticket</option>
+                    <option value="Advance">Advance</option>
+                  </select>
+                </label>
+              </fieldset>
+              {possibleDuplicates.length > 0 && (
+                <div className="duplicate-warning" role="alert">
+                  <strong>Possible duplicate transactions</strong>
+                  {possibleDuplicates.map((duplicate, index) => (
+                    <p key={`${duplicate.transactionDate}-${index}`}>
+                      {duplicate.personName || "Unnamed transaction"} · ₹{typeof duplicate.amount === "string" ? duplicate.amount : duplicate.amount?.$numberDecimal} · {duplicate.transactionDate ? new Date(duplicate.transactionDate).toLocaleDateString() : ""}
+                    </p>
+                  ))}
+                  <button type="button" className="header-action" onClick={(event) => {
+                    event.preventDefault();
+                    void saveTransaction(true);
+                  }} disabled={saving}>
+                    Save anyway — I verified this is a separate transaction
+                  </button>
+                </div>
+              )}
+              <button type="submit" className="header-action" disabled={saving}>
+                {saving ? "Saving..." : "Confirm and save transaction"}
+              </button>
+              </form>
+            </div>
+            <details className="ocr-text">
+              <summary>Show extracted text</summary>
+              <pre>{rawText}</pre>
+            </details>
+          </>
+        )}
+      </section>
+    </main>
+  );
+}
+
+export default function ScanPage() {
+  return (
+    <Suspense fallback={<p className="muted">Loading receipt scanner...</p>}>
+      <ScanPageContent />
+    </Suspense>
+  );
+}
