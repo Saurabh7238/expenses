@@ -8,7 +8,7 @@ import { Budget } from "@/server/models/budget";
 import { RecurringTransaction } from "@/server/models/recurring-transaction";
 import { Transaction } from "@/server/models/transaction";
 
-export const instant = false;
+export const instant = true;
 
 export default async function DashboardPage() {
   await io();
