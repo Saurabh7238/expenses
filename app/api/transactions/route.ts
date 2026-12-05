@@ -65,7 +65,7 @@ export async function GET(request: Request) {
     if (status) query.status = status;
     if (type) query.transactionType = type;
     if (category) query.categoryName = category;
-    if (description) query.description = description;
+    if (description) query.description = { $regex: escapeRegExp(description), $options: "i" };
     if (from || to) {
       query.transactionDate = {
         ...(from ? { $gte: new Date(`${from}T00:00:00.000Z`) } : {}),

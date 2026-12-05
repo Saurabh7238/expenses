@@ -202,9 +202,9 @@ export default function DashboardShell({
               {summary.recentTransactions.map((transaction) => (
                 <article key={transaction.id}>
                   <div>
-                    <strong>{transaction.personName || transaction.categoryName}</strong>
-                    <p>{new Date(transaction.transactionDate).toLocaleDateString("en-GB", { timeZone: "UTC" })} · {transaction.categoryName}</p>
-                    {transaction.description && <span className="transaction-description-highlight">{transaction.description}</span>}
+                    <strong>{transaction.personName || transaction.description || "Transaction"}</strong>
+                    <p>{new Date(transaction.transactionDate).toLocaleDateString("en-GB", { timeZone: "UTC" })} · {transaction.transactionType}</p>
+                    {transaction.description && transaction.personName && <span className="transaction-description-highlight">{transaction.description}</span>}
                   </div>
                   <div className="transaction-amount">
                     <strong className={transaction.transactionType === "income" ? "transaction-positive" : "transaction-negative"}>

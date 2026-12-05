@@ -31,8 +31,8 @@ const emptyDraft: Draft = {
   transactionDate: "",
   transactionTime: "",
   personName: "",
-  transactionType: "",
-  status: "",
+  transactionType: "transfer",
+  status: "success",
   paymentMethod: "",
   bankName: "",
   referenceNumber: "",
@@ -477,17 +477,17 @@ function ScanPageContent() {
                     <option value="">Select method</option><option value="upi">UPI</option><option value="bank_transfer">Bank transfer</option><option value="cash">Cash</option><option value="card">Card</option><option value="other">Other</option>
                   </select>
                 </label>
-                <label>Category<input value={draft.categoryName} onChange={(event) => update("categoryName", event.target.value)} required maxLength={100} /><small>Not shown on this receipt; choose the category that fits.</small></label>
                 <label>UTR / reference<input value={draft.referenceNumber} onChange={(event) => update("referenceNumber", event.target.value)} maxLength={200} /></label>
                 <label>Bank<input value={draft.bankName ?? ""} onChange={(event) => update("bankName", event.target.value)} maxLength={100} /></label>
                 <label>Payment application<input value={draft.paymentApplication} onChange={(event) => update("paymentApplication", event.target.value)} maxLength={100} /></label>
                 <label className="full-field">Description
-                  <select value={draft.description} onChange={(event) => update("description", event.target.value)}>
-                    <option value="">Select a description</option>
-                    <option value="Food/Meal">Food / meal</option>
-                    <option value="Travel/Ticket">Travel / ticket</option>
-                    <option value="Advance">Advance</option>
-                  </select>
+                  <textarea
+                    value={draft.description}
+                    onChange={(event) => update("description", event.target.value)}
+                    maxLength={2000}
+                    rows={3}
+                    placeholder="Add a note about this transaction"
+                  />
                 </label>
               </fieldset>
               {possibleDuplicates.length > 0 && (

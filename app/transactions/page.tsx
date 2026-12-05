@@ -231,12 +231,11 @@ export default function TransactionsPage() {
               </select>
             </label>
             <label>Description
-              <select value={description} onChange={(event) => setDescription(event.target.value)}>
-                <option value="">All descriptions</option>
-                <option value="Food/Meal">Food / meal</option>
-                <option value="Travel/Ticket">Travel / ticket</option>
-                <option value="Advance">Advance</option>
-              </select>
+              <input
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+                placeholder="Filter by description"
+              />
             </label>
             <label>Status
               <select value={status} onChange={(event) => setStatus(event.target.value)}>
@@ -270,11 +269,11 @@ export default function TransactionsPage() {
                   <div>
                     <strong>
                       <Link className="transaction-detail-link" href={`/transactions/${transaction._id}`}>
-                        {transaction.personName || transaction.categoryName}
+                        {transaction.personName || transaction.description || "Transaction"}
                       </Link>
                     </strong>
-                    <p>{new Date(transaction.transactionDate).toLocaleDateString()} · {transaction.categoryName} · {transaction.transactionType}</p>
-                    {transaction.description && <span className="transaction-description-highlight">{transaction.description}</span>}
+                    <p>{new Date(transaction.transactionDate).toLocaleDateString()} · {transaction.transactionType}</p>
+                    {transaction.description && transaction.personName && <span className="transaction-description-highlight">{transaction.description}</span>}
                   </div>
                   <div className="transaction-amount">
                     <strong className={transaction.transactionType === "income" ? "transaction-positive" : "transaction-negative"}>

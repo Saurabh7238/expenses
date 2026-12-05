@@ -238,24 +238,22 @@ function ContactDetailContent() {
               <h2 id="contact-transactions-heading">Transactions ({total})</h2>
             </div>
             <div className="contact-transaction-actions">
-              <label>
-                Description
-                <select
-                  aria-label="Filter this recipient's transactions by description"
-                  value={description}
-                  onChange={(event) => {
-                    const value = event.target.value;
-                    setDescription(value);
-                    void loadContactTransactions(value);
-                  }}
-                  disabled={loading || transactionLoading}
-                >
-                  <option value="">All descriptions</option>
-                  <option value="Food/Meal">Food / meal</option>
-                  <option value="Travel/Ticket">Travel / ticket</option>
-                  <option value="Advance">Advance</option>
-                </select>
-              </label>
+              <form className="contact-description-filter" onSubmit={(event) => {
+                event.preventDefault();
+                void loadContactTransactions(description);
+              }}>
+                <label>
+                  Description
+                  <input
+                    aria-label="Filter this recipient's transactions by description"
+                    value={description}
+                    onChange={(event) => setDescription(event.target.value)}
+                    placeholder="Filter by description"
+                    disabled={loading || transactionLoading}
+                  />
+                </label>
+                <button className="secondary-action" type="submit" disabled={loading || transactionLoading}>Filter</button>
+              </form>
               {contact && <Link className="secondary-action" href={`/transactions?person=${encodeURIComponent(contact.name)}${description ? `&description=${encodeURIComponent(description)}` : ""}`}>View all</Link>}
             </div>
           </header>

@@ -252,12 +252,14 @@ export default function AddTransactionPage() {
               <label>Payment application<input name="paymentApplication" value={draft.paymentApplication} onChange={(event) => update("paymentApplication", event.target.value)} maxLength={100} /></label>
               <label>Bank<input name="bankName" value={draft.bankName} onChange={(event) => update("bankName", event.target.value)} maxLength={100} /></label>
               <label className="full-field">Description
-                <select name="description" value={draft.description} onChange={(event) => update("description", event.target.value)}>
-                  <option value="">Select a description</option>
-                  <option value="Food/Meal">Food / meal</option>
-                  <option value="Travel/Ticket">Travel / ticket</option>
-                  <option value="Advance">Advance</option>
-                </select>
+                <textarea
+                  name="description"
+                  value={draft.description}
+                  onChange={(event) => update("description", event.target.value)}
+                  maxLength={2000}
+                  rows={3}
+                  placeholder="Add a note about this transaction"
+                />
               </label>
             </fieldset>
           </details>

@@ -38,10 +38,10 @@ const emptyDraft: Draft = {
   mobileNumber: "",
   email: "",
   amount: "",
-  transactionType: "expense",
+  transactionType: "transfer",
   categoryName: "Other",
   paymentMethod: "other",
-  status: "pending",
+  status: "success",
   transactionDate: "",
   transactionTime: "",
   referenceNumber: "",
@@ -167,7 +167,6 @@ function TransactionDetailContent() {
                     <option value="expense">Expense</option><option value="income">Income</option><option value="transfer">Transfer</option>
                   </select>
                 </label>
-                <label>Category<input value={draft.categoryName} onChange={(event) => update("categoryName", event.target.value)} maxLength={100} required /></label>
                 <label>Payment method
                   <select value={draft.paymentMethod} onChange={(event) => update("paymentMethod", event.target.value as PaymentMethod)}>
                     <option value="upi">UPI</option><option value="bank_transfer">Bank transfer</option><option value="cash">Cash</option><option value="card">Card</option><option value="other">Other</option>
@@ -186,15 +185,13 @@ function TransactionDetailContent() {
                 <label>Payment application<input value={draft.paymentApplication} onChange={(event) => update("paymentApplication", event.target.value)} maxLength={100} /></label>
                 <label>Bank<input value={draft.bankName} onChange={(event) => update("bankName", event.target.value)} maxLength={100} /></label>
                 <label className="full-field">Description
-                  <select value={draft.description} onChange={(event) => update("description", event.target.value)}>
-                    <option value="">Select a description</option>
-                    <option value="Food/Meal">Food / meal</option>
-                    <option value="Travel/Ticket">Travel / ticket</option>
-                    <option value="Advance">Advance</option>
-                    {draft.description && !["Food/Meal", "Travel/Ticket", "Advance"].includes(draft.description) && (
-                      <option value={draft.description}>{draft.description} (existing)</option>
-                    )}
-                  </select>
+                  <textarea
+                    value={draft.description}
+                    onChange={(event) => update("description", event.target.value)}
+                    maxLength={2000}
+                    rows={3}
+                    placeholder="Add a note about this transaction"
+                  />
                 </label>
               </fieldset>
               <button type="submit" className="header-action" disabled={saving}>

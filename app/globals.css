@@ -258,7 +258,7 @@ body {
 .transaction-form legend { grid-column: 1 / -1; margin-bottom: 8px; color: #334155; font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; }
 .transaction-form label { display: grid; gap: 7px; color: #475569; font-size: 13px; font-weight: 700; }
 .transaction-form input, .transaction-form select, .transaction-form textarea { width: 100%; min-height: 42px; border: 1px solid #d1d5db; border-radius: 8px; padding: 9px 10px; background: white; color: #0f172a; }
-.transaction-form textarea { resize: vertical; }
+.transaction-form textarea { min-height: 96px; resize: vertical; }
 .full-field { grid-column: 1 / -1; }
 .transaction-form .header-action { width: fit-content; border: 0; cursor: pointer; }
 .transaction-filters { display: grid; grid-template-columns: minmax(180px, 2fr) repeat(5, minmax(110px, 1fr)) auto; align-items: end; gap: 10px; margin-bottom: 16px; border: 1px solid #e5e7eb; border-radius: 12px; padding: 14px; background: white; }
@@ -362,7 +362,8 @@ body {
 .contact-transactions > header .eyebrow { margin: 0; }
 .contact-transaction-actions { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
 .contact-transaction-actions label { display: grid; gap: 5px; color: #475569; font-size: 12px; font-weight: 750; }
-.contact-transaction-actions select { min-width: 150px; height: 40px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 0 10px; background: white; color: #0f172a; font: inherit; }
+.contact-transaction-actions input { min-width: 150px; height: 40px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 0 10px; background: white; color: #0f172a; font: inherit; }
+.contact-description-filter { display: flex; align-items: flex-end; gap: 8px; }
 .contact-empty { min-height: 220px; padding: 18px; }
 .contact-view-all { display: flex; width: fit-content; margin: 12px auto; text-decoration: none; }
 .linked-contact-note { margin: -8px 0 16px; border: 1px solid #c7d2fe; border-radius: 9px; padding: 10px 12px; background: #eef2ff; color: #3730a3; font-size: 14px; }
