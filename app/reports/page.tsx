@@ -24,6 +24,13 @@ type MonthReport = {
   transfer: string;
 };
 
+type DayReport = {
+  date: string;
+  income: string;
+  expense: string;
+  transfer: string;
+};
+
 type CategoryReport = { name: string; amount: string; count: number };
 type BreakdownReport = { name: string; amount: string; count: number };
 type Report = {
@@ -31,6 +38,7 @@ type Report = {
   period: { startDate: string; endDate: string };
   totals: { income: string; expense: string; transfer: string; net: string };
   months: MonthReport[];
+  days: DayReport[];
   categories: CategoryReport[];
   contacts: BreakdownReport[];
   paymentMethods: BreakdownReport[];
@@ -44,6 +52,25 @@ function formatCurrency(value: string | number) {
     currency: "INR",
     minimumFractionDigits: 2,
   }).format(Number(value));
+}
+
+function groupDaysByMonth(days: DayReport[]) {
+  const grouped = new Map<string, DayReport[]>();
+  for (const day of days) {
+    const month = day.date.slice(0, 7);
+    const monthDays = grouped.get(month) ?? [];
+    monthDays.push(day);
+    grouped.set(month, monthDays);
+  }
+  return Array.from(grouped.entries());
+}
+
+function formatMonth(month: string) {
+  return new Date(`${month}-01T00:00:00.000Z`).toLocaleDateString("en-IN", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
 }
 
 export default function ReportsPage() {
@@ -128,6 +155,7 @@ export default function ReportsPage() {
   }
 
   const yearOptions = year === null ? [] : Array.from({ length: 7 }, (_, index) => year - index);
+  const reportDaysByMonth = report ? groupDaysByMonth(report.days) : [];
 
   function applyCustomRange(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -164,6 +192,43 @@ export default function ReportsPage() {
           <p className="muted" role="status">{year === null ? "Loading report..." : `Loading ${year} report...`}</p>
         ) : (
           <>
+            {reportDaysByMonth.length > 0 && (
+              <section className="report-panel report-daily-panel">
+                <header>
+                  <div>
+                    <h2>Daily cash flow</h2>
+                    <p>Every date in each month is listed, including days with no transactions.</p>
+                  </div>
+                </header>
+                <div className="report-daily-months">
+                  {reportDaysByMonth.map(([month, days], index) => (
+                    <details className="report-daily-month" key={month} open={index === 0}>
+                      <summary>
+                        <strong>{formatMonth(month)}</strong>
+                        <span>{days[0].date.slice(-2)}–{days[days.length - 1].date.slice(-2)}</span>
+                      </summary>
+                      <div className="report-daily-table-wrapper">
+                        <table className="report-daily-table">
+                          <thead>
+                            <tr><th scope="col">Date</th><th scope="col">Income</th><th scope="col">Expenses</th><th scope="col">Transfers</th></tr>
+                          </thead>
+                          <tbody>
+                            {days.map((day) => (
+                              <tr key={day.date}>
+                                <th scope="row">{Number(day.date.slice(-2))}</th>
+                                <td>{formatCurrency(day.income)}</td>
+                                <td>{formatCurrency(day.expense)}</td>
+                                <td>{formatCurrency(day.transfer)}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </details>
+                  ))}
+                </div>
+              </section>
+            )}
             <p className="report-note">Totals include successful transactions from {report.period.startDate} through {report.period.endDate}. Transfers are shown separately and deducted from net balance.</p>
             <div className="metric-grid report-metrics">
               <article className="metric-card"><p>Income</p><strong>{formatCurrency(report.totals.income)}</strong></article>
