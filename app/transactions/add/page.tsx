@@ -206,7 +206,9 @@ export default function AddTransactionPage() {
               <small className="recipient-suggestion-note">
                 {loadingSuggestions
                   ? "Searching saved recipients..."
-                  : "Choose a saved recipient to prefill their contact and recent transaction details."}
+                  : selectedContactId
+                    ? "Saved contact details are linked. Expand optional details to review them."
+                    : "Start typing a saved name to find and link a recipient."}
               </small>
             </label>
             <label>Amount<input name="amount" value={draft.amount} onChange={(event) => update("amount", event.target.value)} inputMode="decimal" placeholder="0.00" pattern="\d+(?:\.\d{1,2})?" required /></label>
@@ -237,22 +239,28 @@ export default function AddTransactionPage() {
             <label>Date<input name="transactionDate" type="date" value={draft.transactionDate} onChange={(event) => update("transactionDate", event.target.value)} required /></label>
             <label>Time<input name="transactionTime" type="time" value={draft.transactionTime} onChange={(event) => update("transactionTime", event.target.value)} /></label>
           </fieldset>
-          <fieldset>
-            <legend>Reference</legend>
-            <label>Mobile number<input name="mobileNumber" value={draft.mobileNumber} onChange={(event) => update("mobileNumber", event.target.value)} maxLength={30} autoComplete="tel" readOnly={Boolean(selectedContactId)} /></label>
-            <label>Email<input name="email" type="email" value={draft.email} onChange={(event) => update("email", event.target.value)} autoComplete="email" readOnly={Boolean(selectedContactId)} /></label>
-            <label>UTR / reference<input name="referenceNumber" value={draft.referenceNumber} onChange={(event) => update("referenceNumber", event.target.value)} maxLength={200} /></label>
-            <label>Payment application<input name="paymentApplication" value={draft.paymentApplication} onChange={(event) => update("paymentApplication", event.target.value)} maxLength={100} /></label>
-            <label>Bank<input name="bankName" value={draft.bankName} onChange={(event) => update("bankName", event.target.value)} maxLength={100} /></label>
-            <label className="full-field">Description
-              <select name="description" value={draft.description} onChange={(event) => update("description", event.target.value)}>
-                <option value="">Select a description</option>
-                <option value="Food/Meal">Food / meal</option>
-                <option value="Travel/Ticket">Travel / ticket</option>
-                <option value="Advance">Advance</option>
-              </select>
-            </label>
-          </fieldset>
+          <details className="transaction-extra-details">
+            <summary>
+              <span><strong>Optional details</strong><small>Contact, bank, and reference information</small></span>
+              <span className="optional-badge">Optional</span>
+            </summary>
+            <fieldset>
+              <legend>Optional details</legend>
+              <label>Mobile number<input name="mobileNumber" value={draft.mobileNumber} onChange={(event) => update("mobileNumber", event.target.value)} maxLength={30} autoComplete="tel" readOnly={Boolean(selectedContactId)} /></label>
+              <label>Email<input name="email" type="email" value={draft.email} onChange={(event) => update("email", event.target.value)} autoComplete="email" readOnly={Boolean(selectedContactId)} /></label>
+              <label>UTR / reference<input name="referenceNumber" value={draft.referenceNumber} onChange={(event) => update("referenceNumber", event.target.value)} maxLength={200} /></label>
+              <label>Payment application<input name="paymentApplication" value={draft.paymentApplication} onChange={(event) => update("paymentApplication", event.target.value)} maxLength={100} /></label>
+              <label>Bank<input name="bankName" value={draft.bankName} onChange={(event) => update("bankName", event.target.value)} maxLength={100} /></label>
+              <label className="full-field">Description
+                <select name="description" value={draft.description} onChange={(event) => update("description", event.target.value)}>
+                  <option value="">Select a description</option>
+                  <option value="Food/Meal">Food / meal</option>
+                  <option value="Travel/Ticket">Travel / ticket</option>
+                  <option value="Advance">Advance</option>
+                </select>
+              </label>
+            </fieldset>
+          </details>
           {error && <p className="form-error" role="alert">{error}</p>}
           <button type="submit" className="header-action" disabled={loading}>
             {loading ? "Saving..." : "Save transaction"}

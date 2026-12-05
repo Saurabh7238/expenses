@@ -185,6 +185,9 @@ body {
 }
 
 @media (max-width: 520px) {
+  .auth-page { padding: 16px; }
+  .auth-card { padding: 24px 20px; }
+  .auth-card h1 { font-size: clamp(28px, 8vw, 32px); line-height: 1.1; }
   .workspace-header { align-items: flex-start; flex-wrap: wrap; }
   .workspace-header h1 { font-size: 22px; }
   .workspace-header > .header-action { width: 100%; justify-content: center; font-size: 14px; }
@@ -595,7 +598,25 @@ input[type="file"]:disabled::file-selector-button { opacity: .6; cursor: not-all
 }
 
 @media (max-width: 900px) {
+  .sidebar .mobile-nav a span, .sidebar .mobile-nav button span { font-size: 10px; }
+  .secondary-action, .header-action, .danger-action { min-height: 44px; }
+  .mobile-more .signout { min-height: 44px; }
+}
+
+.transaction-extra-details { border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px; background: #f8fafc; }
+.transaction-extra-details > summary { display: flex; min-height: 44px; align-items: center; justify-content: space-between; gap: 12px; color: #334155; cursor: pointer; list-style: none; }
+.transaction-extra-details > summary::-webkit-details-marker { display: none; }
+.transaction-extra-details > summary > span:first-child { display: grid; gap: 3px; }
+.transaction-extra-details > summary strong { font-size: 14px; }
+.transaction-extra-details > summary small { color: #64748b; font-size: 12px; }
+.transaction-extra-details > summary::after { content: "+"; color: #4f46e5; font-size: 20px; font-weight: 700; }
+.transaction-extra-details[open] > summary::after { content: "−"; }
+.optional-badge { border-radius: 999px; padding: 4px 8px; background: #eef2ff; color: #4338ca; font-size: 11px; font-weight: 750; }
+.transaction-extra-details > fieldset { margin-top: 12px; border-top: 1px solid #e2e8f0; padding-top: 14px; }
+
+@media (max-width: 900px) {
   :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]) {
     font-size: 16px;
+    min-height: 44px;
   }
 }

@@ -32,8 +32,9 @@ const navigation = [
   { label: "Reports", href: "/reports", icon: BarChart3 },
   { label: "Settings", href: "/settings", icon: Settings },
 ];
-const primaryMobileNavigation = navigation.slice(0, 4);
-const moreMobileNavigation = navigation.slice(4);
+const primaryMobileHrefs = new Set(["/dashboard", "/transactions", "/transactions/add", "/reports"]);
+const primaryMobileNavigation = navigation.filter((item) => primaryMobileHrefs.has(item.href));
+const moreMobileNavigation = navigation.filter((item) => !primaryMobileHrefs.has(item.href));
 
 export default function AppSidebar() {
   const pathname = usePathname();
@@ -81,7 +82,7 @@ export default function AppSidebar() {
               onClick={() => setMoreOpen(false)}
             >
               <item.icon size={18} />
-              <span>{item.label === "Add transaction" ? "Add" : item.label === "Scan receipt" ? "Scan" : item.label}</span>
+              <span>{item.label === "Add transaction" ? "Add" : item.label}</span>
             </Link>
           );
         })}
