@@ -10,8 +10,6 @@ type RecipientSuggestion = {
   name: string;
   mobileNumber: string;
   email: string;
-  categoryName: string;
-  transactionType: "income" | "expense" | "transfer";
   paymentMethod: "upi" | "bank_transfer" | "cash" | "card" | "other";
   paymentApplication: string;
   bankName: string;
@@ -30,9 +28,13 @@ export async function GET(request: Request) {
     const userId = new mongoose.Types.ObjectId(await requireUserId());
     await connectDatabase();
 
-    const search = new URL(request.url).searchParams.get("search")?.trim() ?? "";
+    const search = normalizeName(new URL(request.url).searchParams.get("search") ?? "");
+    const searchPattern = search
+      .split(" ")
+      .map(escapeRegExp)
+      .join("\\s+");
     const nameFilter = search
-      ? { $regex: escapeRegExp(search), $options: "i" }
+      ? { $regex: searchPattern, $options: "i" }
       : { $type: "string" };
     const [contacts, transactions] = await Promise.all([
       Contact.find({
@@ -45,7 +47,7 @@ export async function GET(request: Request) {
         deletedAt: null,
         personName: { ...nameFilter, $ne: "" },
       }).sort({ createdAt: -1 }).limit(200)
-        .select("contactId personName mobileNumber email categoryName transactionType paymentMethod paymentApplication bankName")
+        .select("contactId personName mobileNumber email paymentMethod paymentApplication bankName")
         .lean(),
     ]);
 
@@ -59,8 +61,6 @@ export async function GET(request: Request) {
         name,
         mobileNumber: transaction.mobileNumber ?? "",
         email: transaction.email ?? "",
-        categoryName: transaction.categoryName || "Other",
-        transactionType: transaction.transactionType,
         paymentMethod: transaction.paymentMethod,
         paymentApplication: transaction.paymentApplication ?? "",
         bankName: transaction.bankName ?? "",
@@ -75,8 +75,6 @@ export async function GET(request: Request) {
         name: contact.name,
         mobileNumber: contact.mobileNumber || previous?.mobileNumber || "",
         email: contact.email || previous?.email || "",
-        categoryName: previous?.categoryName ?? "Other",
-        transactionType: previous?.transactionType ?? "expense",
         paymentMethod: previous?.paymentMethod ?? "other",
         paymentApplication: previous?.paymentApplication ?? "",
         bankName: previous?.bankName ?? "",

@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import AppSidebar from "@/components/app-sidebar";
@@ -13,8 +13,6 @@ type RecipientSuggestion = {
   name: string;
   mobileNumber: string;
   email: string;
-  categoryName: string;
-  transactionType: TransactionType;
   paymentMethod: PaymentMethod;
   paymentApplication: string;
   bankName: string;
@@ -26,7 +24,6 @@ type Draft = {
   email: string;
   amount: string;
   transactionType: TransactionType;
-  categoryName: string;
   paymentMethod: PaymentMethod;
   status: "success" | "pending" | "failed" | "refunded";
   transactionDate: string;
@@ -42,8 +39,7 @@ const emptyDraft: Draft = {
   mobileNumber: "",
   email: "",
   amount: "",
-  transactionType: "expense",
-  categoryName: "Other",
+  transactionType: "transfer",
   paymentMethod: "upi",
   status: "success",
   transactionDate: "",
@@ -60,9 +56,11 @@ function normalizeName(value: string) {
 
 export default function AddTransactionPage() {
   const router = useRouter();
+  const personNameRef = useRef("");
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [selectedContactId, setSelectedContactId] = useState("");
   const [suggestions, setSuggestions] = useState<RecipientSuggestion[]>([]);
+  const [loadingSuggestions, setLoadingSuggestions] = useState(false);
   const [suggestionsError, setSuggestionsError] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -79,27 +77,60 @@ export default function AddTransactionPage() {
       }));
     }, 0);
 
-    let active = true;
-    fetch("/api/transactions/suggestions")
-      .then(async (response) => {
-        const body = await response.json().catch(() => null);
-        if (!response.ok) throw new Error(body?.error ?? "Could not load saved recipient suggestions.");
-        if (active) setSuggestions(body.suggestions);
-      })
-      .catch((loadError: unknown) => {
-        if (active) setSuggestionsError(loadError instanceof Error ? loadError.message : "Could not load saved recipient suggestions.");
-      });
-    return () => {
-      active = false;
-      window.clearTimeout(dateTimer);
-    };
+    return () => window.clearTimeout(dateTimer);
   }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      setLoadingSuggestions(true);
+      setSuggestionsError("");
+      const search = draft.personName.trim();
+      const query = search ? `?${new URLSearchParams({ search })}` : "";
+      fetch(`/api/transactions/suggestions${query}`, { signal: controller.signal })
+        .then(async (response) => {
+          const body = await response.json().catch(() => null);
+          if (!response.ok) throw new Error(body?.error ?? "Could not load saved recipient suggestions.");
+          if (controller.signal.aborted) return;
+          setSuggestions(body.suggestions);
+          const suggestion = body.suggestions.find(
+            (item: RecipientSuggestion) => normalizeName(item.name) === normalizeName(search),
+          );
+          if (suggestion && normalizeName(personNameRef.current) === normalizeName(search)) {
+            personNameRef.current = suggestion.name;
+            setSelectedContactId(suggestion.contactId);
+            setDraft((current) => ({
+              ...current,
+              personName: suggestion.name,
+              mobileNumber: suggestion.mobileNumber,
+              email: suggestion.email,
+              paymentMethod: suggestion.paymentMethod,
+              paymentApplication: suggestion.paymentApplication,
+              bankName: suggestion.bankName,
+            }));
+          }
+        })
+        .catch((loadError: unknown) => {
+          if (!controller.signal.aborted) {
+            setSuggestionsError(loadError instanceof Error ? loadError.message : "Could not load saved recipient suggestions.");
+          }
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setLoadingSuggestions(false);
+        });
+    }, 200);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [draft.personName]);
 
   function update<K extends keyof Draft>(key: K, value: Draft[K]) {
     setDraft((current) => ({ ...current, [key]: value }));
   }
 
   function updatePersonName(value: string) {
+    personNameRef.current = value;
     const suggestion = suggestions.find((item) => normalizeName(item.name) === normalizeName(value));
     setDraft((current) => ({
       ...current,
@@ -107,12 +138,10 @@ export default function AddTransactionPage() {
       ...(suggestion ? {
         mobileNumber: suggestion.mobileNumber,
         email: suggestion.email,
-        categoryName: suggestion.categoryName,
-        transactionType: suggestion.transactionType,
         paymentMethod: suggestion.paymentMethod,
         paymentApplication: suggestion.paymentApplication,
         bankName: suggestion.bankName,
-      } : {}),
+      } : selectedContactId ? { mobileNumber: "", email: "" } : {}),
     }));
     setSelectedContactId(suggestion?.contactId ?? "");
   }
@@ -174,7 +203,11 @@ export default function AddTransactionPage() {
               <datalist id="recipient-suggestions">
                 {suggestions.map((suggestion) => <option key={`${suggestion.name}-${suggestion.contactId}`} value={suggestion.name} />)}
               </datalist>
-              <small className="recipient-suggestion-note">Choose a saved recipient to prefill their contact and recent transaction details.</small>
+              <small className="recipient-suggestion-note">
+                {loadingSuggestions
+                  ? "Searching saved recipients..."
+                  : "Choose a saved recipient to prefill their contact and recent transaction details."}
+              </small>
             </label>
             <label>Amount<input name="amount" value={draft.amount} onChange={(event) => update("amount", event.target.value)} inputMode="decimal" placeholder="0.00" pattern="\d+(?:\.\d{1,2})?" required /></label>
             <label>Type
@@ -184,7 +217,6 @@ export default function AddTransactionPage() {
                 <option value="transfer">Transfer</option>
               </select>
             </label>
-            <label>Category<input name="categoryName" value={draft.categoryName} onChange={(event) => update("categoryName", event.target.value)} required maxLength={100} /></label>
             <label>Payment method
               <select name="paymentMethod" value={draft.paymentMethod} onChange={(event) => update("paymentMethod", event.target.value as PaymentMethod)} required>
                 <option value="upi">UPI</option>
