@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { connectDatabase } from "@/server/db/mongodb";
 import { RecurringTransaction } from "@/server/models/recurring-transaction";
 import { Transaction } from "@/server/models/transaction";
+import { invalidateDashboardCache } from "@/server/cache/dashboard";
 import { requireUserId } from "@/server/security/session";
 
 function nextOccurrence(date: Date, frequency: "weekly" | "monthly" | "yearly", scheduleDay: number) {
@@ -23,8 +24,11 @@ function isDuplicateKeyError(error: unknown): boolean {
 }
 
 export async function POST() {
+  let cacheUserId: string | null = null;
+  let dashboardDataChanged = false;
   try {
     const userId = await requireUserId();
+    cacheUserId = userId;
     await connectDatabase();
     const userObjectId = new mongoose.Types.ObjectId(userId);
     const now = new Date();
@@ -67,6 +71,7 @@ export async function POST() {
               idempotencyKey,
             });
             created += 1;
+            dashboardDataChanged = true;
           } catch (error) {
             if (!isDuplicateKeyError(error)) throw error;
           }
@@ -83,12 +88,15 @@ export async function POST() {
           },
           { $set: { nextRunDate } },
         );
+        if (advanced.modifiedCount > 0) dashboardDataChanged = true;
         if (advanced.modifiedCount === 0) break;
       }
     }
 
+    if (dashboardDataChanged) invalidateDashboardCache(userId);
     return NextResponse.json({ created, message: `${created} pending transaction${created === 1 ? "" : "s"} created.` });
   } catch (error) {
+    if (dashboardDataChanged && cacheUserId) invalidateDashboardCache(cacheUserId);
     if (error instanceof Error && error.message === "UNAUTHORIZED") {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }

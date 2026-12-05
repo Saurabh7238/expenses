@@ -4,6 +4,7 @@ import { z } from "zod";
 import { connectDatabase } from "@/server/db/mongodb";
 import { AuditLog } from "@/server/models/audit-log";
 import { Transaction } from "@/server/models/transaction";
+import { invalidateDashboardCache } from "@/server/cache/dashboard";
 import { requireUserId } from "@/server/security/session";
 import { transactionImportRowSchema } from "@/server/validation/transaction";
 
@@ -138,6 +139,7 @@ export async function POST(request: Request) {
       },
     }));
     const result = await Transaction.bulkWrite(operations, { ordered: true });
+    if (result.upsertedCount > 0) invalidateDashboardCache(userId);
     await AuditLog.create({
       userId: userObjectId,
       action: "create",

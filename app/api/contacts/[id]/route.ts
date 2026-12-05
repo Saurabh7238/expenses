@@ -4,6 +4,7 @@ import { z } from "zod";
 import { connectDatabase } from "@/server/db/mongodb";
 import { Contact } from "@/server/models/contact";
 import { Transaction } from "@/server/models/transaction";
+import { invalidateDashboardCache } from "@/server/cache/dashboard";
 import { requireUserId } from "@/server/security/session";
 
 const contactSchema = z.object({
@@ -100,7 +101,7 @@ export async function PATCH(
     if (!contact) {
       return NextResponse.json({ error: "Contact not found." }, { status: 404 });
     }
-    await Transaction.updateMany(
+    const updatedTransactions = await Transaction.updateMany(
       {
         userId: userObjectId,
         $or: [
@@ -120,6 +121,7 @@ export async function PATCH(
         },
       },
     );
+    if (updatedTransactions.modifiedCount > 0) invalidateDashboardCache(userId);
     return NextResponse.json({
       contact: {
         id: contact._id.toString(),

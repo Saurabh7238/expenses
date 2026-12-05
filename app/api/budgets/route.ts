@@ -5,6 +5,7 @@ import { connectDatabase } from "@/server/db/mongodb";
 import { Budget } from "@/server/models/budget";
 import { Category } from "@/server/models/category";
 import { Transaction } from "@/server/models/transaction";
+import { invalidateDashboardCache } from "@/server/cache/dashboard";
 import { requireUserId } from "@/server/security/session";
 
 const amountSchema = z.string().regex(/^\d+(?:\.\d{1,2})?$/).refine((value) => Number(value) > 0 && Number(value) <= 1_000_000_000_000);
@@ -110,6 +111,7 @@ export async function POST(request: Request) {
       },
       { new: true, upsert: true, runValidators: true },
     );
+    invalidateDashboardCache(userId);
     return NextResponse.json({ budget }, { status: 200 });
   } catch (error) {
     if (error instanceof Error && error.message === "UNAUTHORIZED") {
@@ -136,6 +138,7 @@ export async function PATCH(request: Request) {
     if (!budget) {
       return NextResponse.json({ error: "Budget not found." }, { status: 404 });
     }
+    invalidateDashboardCache(userId);
     return NextResponse.json({ budget });
   } catch (error) {
     if (error instanceof Error && error.message === "UNAUTHORIZED") {
@@ -161,6 +164,7 @@ export async function DELETE(request: Request) {
     if (result.deletedCount === 0) {
       return NextResponse.json({ error: "Budget not found." }, { status: 404 });
     }
+    invalidateDashboardCache(userId);
     return NextResponse.json({ success: true });
   } catch (error) {
     if (error instanceof Error && error.message === "UNAUTHORIZED") {

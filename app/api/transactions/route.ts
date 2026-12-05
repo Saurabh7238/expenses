@@ -4,6 +4,7 @@ import { connectDatabase } from "@/server/db/mongodb";
 import { AuditLog } from "@/server/models/audit-log";
 import { Contact } from "@/server/models/contact";
 import { Transaction } from "@/server/models/transaction";
+import { invalidateDashboardCache } from "@/server/cache/dashboard";
 import { requireUserId } from "@/server/security/session";
 import { transactionSchema } from "@/server/validation/transaction";
 
@@ -225,6 +226,7 @@ export async function POST(request: Request) {
       transactionDate: new Date(`${parsed.data.transactionDate}T00:00:00.000Z`),
       email: parsed.data.email ?? "",
     });
+    invalidateDashboardCache(userId);
 
     await AuditLog.create({
       userId,

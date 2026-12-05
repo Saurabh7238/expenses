@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { connectDatabase } from "@/server/db/mongodb";
 import { RecurringTransaction } from "@/server/models/recurring-transaction";
+import { invalidateDashboardCache } from "@/server/cache/dashboard";
 import { requireUserId } from "@/server/security/session";
 
 const activeSchema = z.object({ isActive: z.boolean() });
@@ -30,6 +31,7 @@ export async function PATCH(
     if (!template) {
       return NextResponse.json({ error: "Recurring transaction not found." }, { status: 404 });
     }
+    invalidateDashboardCache(userId);
     return NextResponse.json({ success: true });
   } catch (error) {
     if (error instanceof Error && error.message === "UNAUTHORIZED") {
@@ -57,6 +59,7 @@ export async function DELETE(
     if (result.matchedCount === 0) {
       return NextResponse.json({ error: "Recurring transaction not found." }, { status: 404 });
     }
+    invalidateDashboardCache(userId);
     return NextResponse.json({ success: true });
   } catch (error) {
     if (error instanceof Error && error.message === "UNAUTHORIZED") {

@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { connectDatabase } from "@/server/db/mongodb";
 import { AuditLog } from "@/server/models/audit-log";
 import { Transaction } from "@/server/models/transaction";
+import { invalidateDashboardCache } from "@/server/cache/dashboard";
 import { requireUserId } from "@/server/security/session";
 import { transactionUpdateSchema } from "@/server/validation/transaction";
 
@@ -69,6 +70,7 @@ export async function PATCH(
       },
       { new: true, runValidators: true },
     );
+    if (transaction) invalidateDashboardCache(userId);
 
     await AuditLog.create({
       userId,
@@ -106,10 +108,11 @@ export async function DELETE(
       return NextResponse.json({ error: "Transaction not found" }, { status: 404 });
     }
 
-    await Transaction.updateOne(
+    const result = await Transaction.updateOne(
       { _id: id, userId, deletedAt: null },
       { $set: { deletedAt: new Date() } },
     );
+    if (result.modifiedCount > 0) invalidateDashboardCache(userId);
     await AuditLog.create({
       userId,
       action: "delete",

@@ -9,6 +9,7 @@ import { Transaction } from "@/server/models/transaction";
 import { connectDatabase } from "@/server/db/mongodb";
 import { requireUserId } from "@/server/security/session";
 import { backupSchema } from "@/server/backup/schema";
+import { invalidateDashboardCache } from "@/server/cache/dashboard";
 
 const maxBackupBytes = 10 * 1024 * 1024;
 const bodyLimits = {
@@ -167,8 +168,11 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  let cacheUserId: string | null = null;
+  let dashboardDataMayHaveChanged = false;
   try {
     const userId = await requireUserId();
+    cacheUserId = userId;
     if (!isSameOrigin(request)) {
       return NextResponse.json({ error: "Restore requests must come from this Ledger app." }, { status: 403 });
     }
@@ -200,6 +204,7 @@ export async function POST(request: Request) {
     }
 
     await connectDatabase();
+    dashboardDataMayHaveChanged = true;
     const userObjectId = new mongoose.Types.ObjectId(userId);
     const data = parsed.data;
     const contactIds = new Map<string, mongoose.Types.ObjectId>();
@@ -361,8 +366,10 @@ export async function POST(request: Request) {
       entityId: userObjectId,
       after: counts,
     });
+    invalidateDashboardCache(userId);
     return NextResponse.json({ success: true, counts });
   } catch (error) {
+    if (dashboardDataMayHaveChanged && cacheUserId) invalidateDashboardCache(cacheUserId);
     if (error instanceof Error && error.message === "UNAUTHORIZED") {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }

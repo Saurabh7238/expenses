@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { connectDatabase } from "@/server/db/mongodb";
 import { RecurringTransaction } from "@/server/models/recurring-transaction";
+import { invalidateDashboardCache } from "@/server/cache/dashboard";
 import { requireUserId } from "@/server/security/session";
 
 const recurringSchema = z.object({
@@ -74,6 +75,7 @@ export async function POST(request: Request) {
       nextRunDate: date,
       scheduleDay: day,
     });
+    invalidateDashboardCache(userId);
     return NextResponse.json({ id: template._id.toString() }, { status: 201 });
   } catch (error) {
     if (error instanceof Error && error.message === "UNAUTHORIZED") {

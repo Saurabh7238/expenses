@@ -465,8 +465,13 @@ body {
 .report-daily-panel { margin-bottom: 16px; }
 .report-daily-months { display: grid; gap: 8px; margin-top: 12px; }
 .report-daily-month { overflow: hidden; border: 1px solid #e2e8f0; border-radius: 9px; }
-.report-daily-month > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 12px; background: #f8fafc; color: #334155; cursor: pointer; list-style-position: inside; }
+.report-daily-month > summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 11px 12px; background: #f8fafc; color: #334155; cursor: pointer; list-style-position: inside; }
 .report-daily-month > summary span { color: #64748b; font-size: 12px; font-weight: 650; }
+.report-daily-month > summary .report-month-range { margin-left: auto; }
+.report-month-count { display: inline-flex; min-height: 25px; align-items: center; border-radius: 999px; padding: 3px 9px; font-size: 11px !important; font-weight: 750 !important; white-space: nowrap; }
+.report-month-count-low { background: #eff6ff; color: #1d4ed8 !important; }
+.report-month-count-medium { background: #fffbeb; color: #b45309 !important; }
+.report-month-count-high { background: #ecfdf5; color: #047857 !important; }
 .report-daily-table-wrapper { overflow-x: auto; }
 .report-daily-table { width: 100%; min-width: 520px; border-collapse: collapse; font-size: 12px; text-align: right; }
 .report-daily-table th, .report-daily-table td { border-top: 1px solid #f1f5f9; padding: 9px 12px; white-space: nowrap; }

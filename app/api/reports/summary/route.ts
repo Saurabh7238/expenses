@@ -32,6 +32,7 @@ export async function GET(request: Request) {
               type: "$transactionType",
             },
             amount: { $sum: "$amount" },
+            count: { $sum: 1 },
           },
         },
       ]),
@@ -100,11 +101,13 @@ export async function GET(request: Request) {
         income: "0",
         expense: "0",
         transfer: "0",
+        transactionCount: 0,
       };
     });
     for (const item of monthlyTotals) {
       const month = months.find((entry) => entry.month === item._id.month);
       if (!month) continue;
+      month.transactionCount += item.count;
       if (item._id.type === "income") {
         month.income = item.amount.toString();
       } else if (item._id.type === "expense") {

@@ -1,8 +1,9 @@
 import { redirect } from "next/navigation";
-import { io } from "next/cache";
+import { io, cacheLife, cacheTag } from "next/cache";
 import mongoose from "mongoose";
 import { auth } from "@/auth";
 import DashboardShell from "@/components/dashboard-shell";
+import { dashboardCacheTag } from "@/server/cache/dashboard";
 import { connectDatabase } from "@/server/db/mongodb";
 import { Budget } from "@/server/models/budget";
 import { RecurringTransaction } from "@/server/models/recurring-transaction";
@@ -10,20 +11,18 @@ import { Transaction } from "@/server/models/transaction";
 
 export const instant = true;
 
-export default async function DashboardPage() {
-  await io();
-  const session = await auth();
-  if (!session?.user) redirect("/login");
+async function getDashboardSummary(userId: string, todayKey: string, currentMonth: string) {
+  "use cache";
+  cacheLife("max");
+  cacheTag(dashboardCacheTag(userId));
 
   await connectDatabase();
-  const userObjectId = new mongoose.Types.ObjectId(session.user.id);
-  const now = new Date();
-  const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const userObjectId = new mongoose.Types.ObjectId(userId);
+  const today = new Date(`${todayKey}T00:00:00.000Z`);
   const reminderEnd = new Date(today);
   reminderEnd.setUTCDate(reminderEnd.getUTCDate() + 8);
-  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-  const nextMonthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
-  const currentMonth = monthStart.toISOString().slice(0, 7);
+  const monthStart = new Date(`${currentMonth}-01T00:00:00.000Z`);
+  const nextMonthStart = new Date(Date.UTC(monthStart.getUTCFullYear(), monthStart.getUTCMonth() + 1, 1));
   const [transactionSummaryRows, recentTransactions, outgoingRecipients, upcomingRecurring, budgets, monthActivity] = await Promise.all([
     Transaction.aggregate([
       { $match: { userId: userObjectId, deletedAt: null } },
@@ -42,10 +41,7 @@ export default async function DashboardPage() {
         },
       },
     ]),
-    Transaction.find({
-      userId: userObjectId,
-      deletedAt: null,
-    })
+    Transaction.find({ userId: userObjectId, deletedAt: null })
       .sort({ transactionDate: -1, createdAt: -1 })
       .limit(5)
       .select("personName amount transactionType categoryName description status transactionDate receipts")
@@ -162,50 +158,58 @@ export default async function DashboardPage() {
     })).sort((left, right) => (right.level === "over" ? 1 : 0) - (left.level === "over" ? 1 : 0)).slice(0, 5),
   ];
 
-  return (
-    <DashboardShell
-      name={session.user.name ?? "User"}
-      summary={{
-        income,
-        expense,
-        transfer,
-        transferCount,
-        balance: (Number(income) - Number(expense) - Number(transfer)).toFixed(2),
-        monthlyIncome: monthlyIncome?.amount.toString() ?? "0",
-        monthlyIncomeCount: monthlyIncome?.count ?? 0,
-        budgetMonth: currentMonth,
-        budgets: budgets.map((budget) => {
-          const amount = Number(budget.amount.toString());
-          const spent = spentByCategory.get(budget.categoryName.trim().toLowerCase()) ?? 0;
-          return {
-            categoryId: budget.categoryId.toString(),
-            categoryName: budget.categoryName,
-            amount: amount.toFixed(2),
-            spent: spent.toFixed(2),
-            percentage: amount > 0 ? Math.round((spent / amount) * 100) : 0,
-          };
-        }),
-        budgetAlerts,
-        transactionCount,
-        status,
-        recentTransactions: recentTransactions.map((transaction) => ({
-          id: transaction._id.toString(),
-          personName: transaction.personName,
-          amount: transaction.amount.toString(),
-          transactionType: transaction.transactionType,
-          categoryName: transaction.categoryName,
-          description: transaction.description ?? "",
-          status: transaction.status,
-          transactionDate: transaction.transactionDate.toISOString(),
-          receiptUrl: transaction.receipts?.[0]?.url ?? "",
-        })),
-        recipients: outgoingRecipients.map((recipient) => ({
-          name: recipient.name,
-          totalAmount: recipient.totalAmount.toString(),
-          transactionCount: recipient.transactionCount,
-        })),
-        reminders,
-      }}
-    />
-  );
+  return {
+    income,
+    expense,
+    transfer,
+    transferCount,
+    balance: (Number(income) - Number(expense) - Number(transfer)).toFixed(2),
+    monthlyIncome: monthlyIncome?.amount.toString() ?? "0",
+    monthlyIncomeCount: monthlyIncome?.count ?? 0,
+    budgetMonth: currentMonth,
+    budgets: budgets.map((budget) => {
+      const amount = Number(budget.amount.toString());
+      const spent = spentByCategory.get(budget.categoryName.trim().toLowerCase()) ?? 0;
+      return {
+        categoryId: budget.categoryId.toString(),
+        categoryName: budget.categoryName,
+        amount: amount.toFixed(2),
+        spent: spent.toFixed(2),
+        percentage: amount > 0 ? Math.round((spent / amount) * 100) : 0,
+      };
+    }),
+    budgetAlerts,
+    transactionCount,
+    status,
+    recentTransactions: recentTransactions.map((transaction) => ({
+      id: transaction._id.toString(),
+      personName: transaction.personName,
+      amount: transaction.amount.toString(),
+      transactionType: transaction.transactionType,
+      categoryName: transaction.categoryName,
+      description: transaction.description ?? "",
+      status: transaction.status,
+      transactionDate: transaction.transactionDate.toISOString(),
+      receiptUrl: transaction.receipts?.[0]?.url ?? "",
+    })),
+    recipients: outgoingRecipients.map((recipient) => ({
+      name: recipient.name,
+      totalAmount: recipient.totalAmount.toString(),
+      transactionCount: recipient.transactionCount,
+    })),
+    reminders,
+  };
+}
+
+export default async function DashboardPage() {
+  await io();
+  const session = await auth();
+  if (!session?.user) redirect("/login");
+
+  const now = new Date();
+  const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const currentMonth = today.toISOString().slice(0, 7);
+  const summary = await getDashboardSummary(session.user.id, today.toISOString().slice(0, 10), currentMonth);
+
+  return <DashboardShell name={session.user.name ?? "User"} summary={summary} />;
 }

@@ -22,6 +22,7 @@ type MonthReport = {
   income: string;
   expense: string;
   transfer: string;
+  transactionCount: number;
 };
 
 type DayReport = {
@@ -71,6 +72,12 @@ function formatMonth(month: string) {
     year: "numeric",
     timeZone: "UTC",
   });
+}
+
+function getActivityLevel(count: number) {
+  if (count > 15) return "high";
+  if (count > 5) return "medium";
+  return "low";
 }
 
 export default function ReportsPage() {
@@ -156,6 +163,7 @@ export default function ReportsPage() {
 
   const yearOptions = year === null ? [] : Array.from({ length: 7 }, (_, index) => year - index);
   const reportDaysByMonth = report ? groupDaysByMonth(report.days) : [];
+  const latestReportMonth = reportDaysByMonth[reportDaysByMonth.length - 1]?.[0];
 
   function applyCustomRange(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -201,31 +209,43 @@ export default function ReportsPage() {
                   </div>
                 </header>
                 <div className="report-daily-months">
-                  {reportDaysByMonth.map(([month, days], index) => (
-                    <details className="report-daily-month" key={month} open={index === 0}>
-                      <summary>
-                        <strong>{formatMonth(month)}</strong>
-                        <span>{days[0].date.slice(-2)}–{days[days.length - 1].date.slice(-2)}</span>
-                      </summary>
-                      <div className="report-daily-table-wrapper">
-                        <table className="report-daily-table">
-                          <thead>
-                            <tr><th scope="col">Date</th><th scope="col">Income</th><th scope="col">Expenses</th><th scope="col">Transfers</th></tr>
-                          </thead>
-                          <tbody>
-                            {days.map((day) => (
-                              <tr key={day.date}>
-                                <th scope="row">{Number(day.date.slice(-2))}</th>
-                                <td>{formatCurrency(day.income)}</td>
-                                <td>{formatCurrency(day.expense)}</td>
-                                <td>{formatCurrency(day.transfer)}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    </details>
-                  ))}
+                  {reportDaysByMonth.map(([month, days]) => {
+                    const monthReport = report.months.find((item) => item.month === month);
+                    const transactionCount = monthReport?.transactionCount ?? 0;
+                    const activityLevel = getActivityLevel(transactionCount);
+                    return (
+                      <details className="report-daily-month" key={month} open={month === latestReportMonth}>
+                        <summary>
+                          <strong>{formatMonth(month)}</strong>
+                          <span className="report-month-range">{days[0].date.slice(-2)}–{days[days.length - 1].date.slice(-2)}</span>
+                          <span
+                            className={`report-month-count report-month-count-${activityLevel}`}
+                            aria-label={`${transactionCount} successful ${transactionCount === 1 ? "transaction" : "transactions"}, ${activityLevel} activity`}
+                            title={`${transactionCount} successful ${transactionCount === 1 ? "transaction" : "transactions"} · ${activityLevel} activity`}
+                          >
+                            {transactionCount} {transactionCount === 1 ? "transaction" : "transactions"}
+                          </span>
+                        </summary>
+                        <div className="report-daily-table-wrapper">
+                          <table className="report-daily-table">
+                            <thead>
+                              <tr><th scope="col">Date</th><th scope="col">Income</th><th scope="col">Expenses</th><th scope="col">Transfers</th></tr>
+                            </thead>
+                            <tbody>
+                              {days.map((day) => (
+                                <tr key={day.date}>
+                                  <th scope="row">{Number(day.date.slice(-2))}</th>
+                                  <td>{formatCurrency(day.income)}</td>
+                                  <td>{formatCurrency(day.expense)}</td>
+                                  <td>{formatCurrency(day.transfer)}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </details>
+                    );
+                  })}
                 </div>
               </section>
             )}

@@ -5,6 +5,7 @@ import { connectDatabase } from "@/server/db/mongodb";
 import { AuditLog } from "@/server/models/audit-log";
 import { Contact } from "@/server/models/contact";
 import { Transaction } from "@/server/models/transaction";
+import { invalidateDashboardCache } from "@/server/cache/dashboard";
 import { requireUserId } from "@/server/security/session";
 
 const mergeSchema = z.object({
@@ -54,6 +55,7 @@ export async function POST(
       },
       { $set: { contactId: target._id } },
     );
+    if (moved.modifiedCount > 0) invalidateDashboardCache(userId);
     await Contact.updateOne(
       { _id: source._id, userId: userObjectId, deletedAt: null },
       { $set: { deletedAt: new Date() } },
