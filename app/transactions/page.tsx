@@ -196,6 +196,9 @@ export default function TransactionsPage() {
     return typeof amount === "string" ? amount : amount.$numberDecimal ?? "0";
   }
 
+  const activeFilterCount = [search.trim(), person.trim(), status, type, description, from, to]
+    .filter(Boolean).length;
+
   return (
     <main className="app-shell">
       <AppSidebar />
@@ -213,35 +216,41 @@ export default function TransactionsPage() {
           </div>
         </header>
 
-        <form className="transaction-filters" onSubmit={applyFilters}>
-          <label className="search-filter">Search
-            <input value={search} onChange={(event) => { setSearch(event.target.value); setPerson(""); }} placeholder="Person, reference, or description" />
-          </label>
-          <label>Type
-            <select value={type} onChange={(event) => setType(event.target.value)}>
-              <option value="">All types</option><option value="expense">Expense</option><option value="income">Income</option><option value="transfer">Transfer</option>
-            </select>
-          </label>
-          <label>Description
-            <select value={description} onChange={(event) => setDescription(event.target.value)}>
-              <option value="">All descriptions</option>
-              <option value="Food/Meal">Food / meal</option>
-              <option value="Travel/Ticket">Travel / ticket</option>
-              <option value="Advance">Advance</option>
-            </select>
-          </label>
-          <label>Status
-            <select value={status} onChange={(event) => setStatus(event.target.value)}>
-              <option value="">All statuses</option><option value="success">Success</option><option value="pending">Pending</option><option value="failed">Failed</option><option value="refunded">Refunded</option>
-            </select>
-          </label>
-          <label>From<input type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></label>
-          <label>To<input type="date" value={to} onChange={(event) => setTo(event.target.value)} /></label>
-          <div className="filter-actions">
-            <button type="submit" className="header-action" disabled={loading}>Apply filters</button>
-            <button type="button" className="secondary-action" onClick={() => void clearFilters()} disabled={loading}>Clear</button>
-          </div>
-        </form>
+        <details className="transaction-filter-panel" open={activeFilterCount > 0}>
+          <summary>
+            <span>Search and filters</span>
+            {activeFilterCount > 0 && <span className="filter-count">{activeFilterCount} active</span>}
+          </summary>
+          <form className="transaction-filters" onSubmit={applyFilters}>
+            <label className="search-filter">Search
+              <input value={search} onChange={(event) => { setSearch(event.target.value); setPerson(""); }} placeholder="Person, reference, or description" />
+            </label>
+            <label>Type
+              <select value={type} onChange={(event) => setType(event.target.value)}>
+                <option value="">All types</option><option value="expense">Expense</option><option value="income">Income</option><option value="transfer">Transfer</option>
+              </select>
+            </label>
+            <label>Description
+              <select value={description} onChange={(event) => setDescription(event.target.value)}>
+                <option value="">All descriptions</option>
+                <option value="Food/Meal">Food / meal</option>
+                <option value="Travel/Ticket">Travel / ticket</option>
+                <option value="Advance">Advance</option>
+              </select>
+            </label>
+            <label>Status
+              <select value={status} onChange={(event) => setStatus(event.target.value)}>
+                <option value="">All statuses</option><option value="success">Success</option><option value="pending">Pending</option><option value="failed">Failed</option><option value="refunded">Refunded</option>
+              </select>
+            </label>
+            <label>From<input type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></label>
+            <label>To<input type="date" value={to} onChange={(event) => setTo(event.target.value)} /></label>
+            <div className="filter-actions">
+              <button type="submit" className="header-action" disabled={loading}>Show results</button>
+              <button type="button" className="secondary-action" onClick={() => void clearFilters()} disabled={loading}>Clear</button>
+            </div>
+          </form>
+        </details>
 
         {error && <p className="form-error" role="alert">{error}</p>}
         {notice && <p className="form-notice" role="status">{notice}</p>}
@@ -273,23 +282,25 @@ export default function TransactionsPage() {
                     </strong>
                     <p className={`status ${transaction.status}`}>{transaction.status}</p>
                   </div>
-                  {transaction.receipts?.[0] && (
-                    <a href={transaction.receipts[0].url} target="_blank" rel="noreferrer">Receipt</a>
-                  )}
-                  {transaction.personName && (
-                    <button
-                      type="button"
-                      className="secondary-action recipient-edit-trigger"
-                      onClick={() => setRecipientEdit({
-                        personName: transaction.personName,
-                        mobileNumber: transaction.mobileNumber ?? "",
-                        email: transaction.email ?? "",
-                      })}
-                    >
-                      Edit recipient details
-                    </button>
-                  )}
-                  <button type="button" onClick={() => void remove(transaction._id)}>Delete</button>
+                  <div className="transaction-card-actions">
+                    {transaction.receipts?.[0] && (
+                      <a className="secondary-action" href={transaction.receipts[0].url} target="_blank" rel="noreferrer">View receipt</a>
+                    )}
+                    {transaction.personName && (
+                      <button
+                        type="button"
+                        className="secondary-action recipient-edit-trigger"
+                        onClick={() => setRecipientEdit({
+                          personName: transaction.personName,
+                          mobileNumber: transaction.mobileNumber ?? "",
+                          email: transaction.email ?? "",
+                        })}
+                      >
+                        Edit recipient
+                      </button>
+                    )}
+                    <button type="button" className="transaction-delete-action" onClick={() => void remove(transaction._id)}>Delete</button>
+                  </div>
                 </article>
               ))}
             </div>
