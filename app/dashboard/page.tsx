@@ -24,22 +24,24 @@ export default async function DashboardPage() {
   const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
   const nextMonthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
   const currentMonth = monthStart.toISOString().slice(0, 7);
-  const [totals, statusCounts, transactionCount, recentTransactions, outgoingRecipients, upcomingRecurring, budgets, monthExpenses, monthIncome] = await Promise.all([
+  const [transactionSummaryRows, recentTransactions, outgoingRecipients, upcomingRecurring, budgets, monthActivity] = await Promise.all([
     Transaction.aggregate([
       { $match: { userId: userObjectId, deletedAt: null } },
       {
         $group: {
-          _id: "$transactionType",
-          amount: { $sum: "$amount" },
-          count: { $sum: 1 },
+          _id: null,
+          transactionCount: { $sum: 1 },
+          income: { $sum: { $cond: [{ $eq: ["$transactionType", "income"] }, "$amount", 0] } },
+          expense: { $sum: { $cond: [{ $eq: ["$transactionType", "expense"] }, "$amount", 0] } },
+          transfer: { $sum: { $cond: [{ $eq: ["$transactionType", "transfer"] }, "$amount", 0] } },
+          transferCount: { $sum: { $cond: [{ $eq: ["$transactionType", "transfer"] }, 1, 0] } },
+          successCount: { $sum: { $cond: [{ $eq: ["$status", "success"] }, 1, 0] } },
+          pendingCount: { $sum: { $cond: [{ $eq: ["$status", "pending"] }, 1, 0] } },
+          failedCount: { $sum: { $cond: [{ $eq: ["$status", "failed"] }, 1, 0] } },
+          refundedCount: { $sum: { $cond: [{ $eq: ["$status", "refunded"] }, 1, 0] } },
         },
       },
     ]),
-    Transaction.aggregate([
-      { $match: { userId: userObjectId, deletedAt: null } },
-      { $group: { _id: "$status", count: { $sum: 1 } } },
-    ]),
-    Transaction.countDocuments({ userId: session.user.id, deletedAt: null }),
     Transaction.find({
       userId: userObjectId,
       deletedAt: null,
@@ -89,30 +91,22 @@ export default async function DashboardPage() {
           userId: userObjectId,
           deletedAt: null,
           status: "success",
-          transactionType: "expense",
+          transactionType: { $in: ["expense", "income"] },
           transactionDate: { $gte: monthStart, $lt: nextMonthStart },
         },
       },
       {
         $group: {
-          _id: { $toLower: { $trim: { input: "$categoryName" } } },
-          amount: { $sum: "$amount" },
-        },
-      },
-    ]),
-    Transaction.aggregate([
-      {
-        $match: {
-          userId: userObjectId,
-          deletedAt: null,
-          status: "success",
-          transactionType: "income",
-          transactionDate: { $gte: monthStart, $lt: nextMonthStart },
-        },
-      },
-      {
-        $group: {
-          _id: null,
+          _id: {
+            type: "$transactionType",
+            category: {
+              $cond: [
+                { $eq: ["$transactionType", "expense"] },
+                { $toLower: { $trim: { input: "$categoryName" } } },
+                null,
+              ],
+            },
+          },
           amount: { $sum: "$amount" },
           count: { $sum: 1 },
         },
@@ -120,13 +114,24 @@ export default async function DashboardPage() {
     ]),
   ]);
 
-  const values = Object.fromEntries(totals.map((item) => [item._id, item.amount?.toString() ?? "0"]));
-  const transferCount = totals.find((item) => item._id === "transfer")?.count ?? 0;
-  const income = values.income ?? "0";
-  const expense = values.expense ?? "0";
-  const status = Object.fromEntries(statusCounts.map((item) => [item._id, item.count]));
-  const spentByCategory = new Map(monthExpenses.map((item) => [item._id, Number(item.amount.toString())]));
-  const monthlyIncome = monthIncome[0];
+  const transactionSummary = transactionSummaryRows[0];
+  const income = transactionSummary?.income?.toString() ?? "0";
+  const expense = transactionSummary?.expense?.toString() ?? "0";
+  const transfer = transactionSummary?.transfer?.toString() ?? "0";
+  const transferCount = transactionSummary?.transferCount ?? 0;
+  const transactionCount = transactionSummary?.transactionCount ?? 0;
+  const status = {
+    success: transactionSummary?.successCount ?? 0,
+    pending: transactionSummary?.pendingCount ?? 0,
+    failed: transactionSummary?.failedCount ?? 0,
+    refunded: transactionSummary?.refundedCount ?? 0,
+  };
+  const spentByCategory = new Map(
+    monthActivity
+      .filter((item) => item._id.type === "expense")
+      .map((item) => [item._id.category, Number(item.amount.toString())]),
+  );
+  const monthlyIncome = monthActivity.find((item) => item._id.type === "income");
   const budgetAlerts = budgets.flatMap((budget) => {
     const amount = Number(budget.amount.toString());
     const spent = spentByCategory.get(budget.categoryName.trim().toLowerCase()) ?? 0;
@@ -163,9 +168,9 @@ export default async function DashboardPage() {
       summary={{
         income,
         expense,
-        transfer: values.transfer ?? "0",
+        transfer,
         transferCount,
-        balance: (Number(income) - Number(expense) - Number(values.transfer ?? "0")).toFixed(2),
+        balance: (Number(income) - Number(expense) - Number(transfer)).toFixed(2),
         monthlyIncome: monthlyIncome?.amount.toString() ?? "0",
         monthlyIncomeCount: monthlyIncome?.count ?? 0,
         budgetMonth: currentMonth,
