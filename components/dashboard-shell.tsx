@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Plus, ReceiptText } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Camera, ReceiptText } from "lucide-react";
 import AppSidebar from "@/components/app-sidebar";
 import BudgetNotificationControl from "@/components/budget-notification-control";
 
@@ -75,32 +75,42 @@ export default function DashboardShell({
       <section className="workspace">
         <header className="workspace-header dashboard-header">
           <div>
-            <p className="eyebrow">Overview</p>
-            <h1>Good to see you, {name}</h1>
+            <p className="eyebrow">My money</p>
+            <h1>Hi, {name}</h1>
           </div>
-          <Link href="/transactions/add" className="header-action">
-            <Plus size={17} /> Add transaction
-          </Link>
         </header>
 
-        <div className="metric-grid">
-          {[
-            { label: "Total income", value: formatCurrency(summary.income) },
-            { label: "Total expenses", value: formatCurrency(summary.expense) },
-            {
-              label: "Total transfers",
-              value: formatCurrency(summary.transfer),
-              detail: `${summary.transferCount} ${summary.transferCount === 1 ? "transfer" : "transfers"}`,
-            },
-            { label: "Net balance", value: formatCurrency(summary.balance) },
-          ].map(({ label, value, detail }) => (
-            <article className="metric-card" key={label}>
-              <p>{label}</p>
-              <strong>{value}</strong>
-              {detail && <span>{detail}</span>}
-            </article>
-          ))}
-        </div>
+        <section className="dashboard-balance-card" aria-label="Account overview">
+          <div className="dashboard-balance-total">
+            <p>Net balance</p>
+            <strong>{formatCurrency(summary.balance)}</strong>
+            <small>From successful transactions</small>
+          </div>
+          <div className="dashboard-balance-breakdown">
+            <div><span><ArrowDownLeft size={16} /> Income</span><strong>{formatCurrency(summary.income)}</strong></div>
+            <div><span><ArrowUpRight size={16} /> Expenses</span><strong>{formatCurrency(summary.expense)}</strong></div>
+            <div><span><ReceiptText size={16} /> Transfers</span><strong>{formatCurrency(summary.transfer)}</strong></div>
+          </div>
+        </section>
+
+        <nav className="dashboard-quick-actions" aria-label="Quick actions">
+          <Link href="/transactions/add" className="dashboard-quick-action">
+            <span className="dashboard-quick-icon add"><ReceiptText size={21} /></span>
+            <span>Add transfer</span>
+          </Link>
+          <Link href="/transactions/add?type=income" className="dashboard-quick-action">
+            <span className="dashboard-quick-icon income"><ArrowDownLeft size={21} /></span>
+            <span>Add income</span>
+          </Link>
+          <Link href="/scan" className="dashboard-quick-action">
+            <span className="dashboard-quick-icon scan"><Camera size={21} /></span>
+            <span>Scan receipt</span>
+          </Link>
+          <Link href="/transactions" className="dashboard-quick-action">
+            <span className="dashboard-quick-icon history"><ReceiptText size={21} /></span>
+            <span>History</span>
+          </Link>
+        </nav>
 
         <section className="dashboard-planning-grid">
           <article className="dashboard-income-panel">

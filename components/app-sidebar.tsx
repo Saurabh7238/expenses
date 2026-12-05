@@ -6,6 +6,7 @@ import { signOut } from "next-auth/react";
 import { useState } from "react";
 import {
   BarChart3,
+  Camera,
   LayoutDashboard,
   LogOut,
   MoreHorizontal,
@@ -13,7 +14,6 @@ import {
   Plus,
   Repeat,
   ReceiptText,
-  ScanLine,
   Settings,
   Tags,
   Users,
@@ -24,7 +24,7 @@ const navigation = [
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { label: "Transactions", href: "/transactions", icon: ReceiptText },
   { label: "Add transaction", href: "/transactions/add", icon: Plus },
-  { label: "Scan receipt", href: "/scan", icon: ScanLine },
+  { label: "Scan", href: "/scan", icon: Camera },
   { label: "Contacts", href: "/contacts", icon: Users },
   { label: "Categories", href: "/categories", icon: Tags },
   { label: "Budgets", href: "/budgets", icon: PiggyBank },
@@ -32,7 +32,7 @@ const navigation = [
   { label: "Reports", href: "/reports", icon: BarChart3 },
   { label: "Settings", href: "/settings", icon: Settings },
 ];
-const primaryMobileHrefs = new Set(["/dashboard", "/transactions", "/transactions/add", "/reports"]);
+const primaryMobileHrefs = new Set(["/dashboard", "/transactions", "/transactions/add", "/scan"]);
 const primaryMobileNavigation = navigation.filter((item) => primaryMobileHrefs.has(item.href));
 const moreMobileNavigation = navigation.filter((item) => !primaryMobileHrefs.has(item.href));
 
