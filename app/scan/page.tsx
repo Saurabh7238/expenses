@@ -46,6 +46,11 @@ const emptyDraft: Draft = {
 const MAX_FILE_SIZE = 4 * 1024 * 1024;
 const SHARE_DB_NAME = "ledger-share-target";
 const SHARE_STORE_NAME = "receipts";
+const BANK_OPTIONS = [
+  { value: "Union Bank of India", label: "Union Bank of India" },
+  { value: "State Bank of India", label: "SBI (State Bank of India)" },
+  { value: "Central Bank of India", label: "Central Bank of India" },
+];
 type UploadedReceipt = {
   provider: "gridfs";
   url: string;
@@ -318,6 +323,9 @@ function ScanPageContent() {
   const [contactError, setContactError] = useState("");
   const activeContact = contactId && linkedContact?.id === contactId ? linkedContact : null;
   const contactNotReady = Boolean(contactId && !activeContact);
+  const selectedBank = BANK_OPTIONS.some((bank) => bank.value === draft.bankName)
+    ? draft.bankName
+    : draft.bankName ? "other" : "";
 
   useEffect(() => () => {
     if (previewRef.current) URL.revokeObjectURL(previewRef.current);
@@ -658,7 +666,26 @@ function ScanPageContent() {
                 <label>UTR / reference<input value={draft.referenceNumber} onChange={(event) => update("referenceNumber", event.target.value)} maxLength={200} />
                   {rawText && !draft.referenceNumber && <small>Reference was not clear in the receipt. Enter the UTR or transaction ID manually.</small>}
                 </label>
-                <label>Bank<input value={draft.bankName ?? ""} onChange={(event) => update("bankName", event.target.value)} maxLength={100} /></label>
+                {(draft.transactionType === "expense" || draft.transactionType === "transfer") && (
+                  <label>Bank
+                    <select
+                      value={selectedBank}
+                      onChange={(event) => update("bankName", event.target.value === "other" ? "" : event.target.value)}
+                    >
+                      <option value="">Select bank (optional)</option>
+                      {BANK_OPTIONS.map((bank) => <option key={bank.value} value={bank.value}>{bank.label}</option>)}
+                      <option value="other">Other / enter manually</option>
+                    </select>
+                    {selectedBank === "other" && (
+                      <input
+                        value={draft.bankName ?? ""}
+                        onChange={(event) => update("bankName", event.target.value)}
+                        maxLength={100}
+                        placeholder="Enter bank name"
+                      />
+                    )}
+                  </label>
+                )}
                 <label>Payment application<input value={draft.paymentApplication} onChange={(event) => update("paymentApplication", event.target.value)} maxLength={100} /></label>
                 <label className="full-field">Description
                   <textarea
