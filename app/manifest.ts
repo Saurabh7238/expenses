@@ -17,7 +17,7 @@ export default function manifest(): MetadataRoute.Manifest {
       params: {
         files: {
           name: "receipt",
-          accept: ["image/jpeg", "image/png", "image/webp"],
+          accept: ["image/*", "image/jpeg", "image/png", "image/webp"],
         },
       },
     },

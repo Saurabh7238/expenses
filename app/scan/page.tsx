@@ -110,19 +110,72 @@ async function validateImage(file: File) {
   }
 }
 
+function extractCounterpartyName(text: string, type: Draft["transactionType"]): string | undefined {
+  const outgoingLabels = [
+    /\b(?:paid|sent|transferred|payment)\s+to\b/i,
+    /\b(?:recipient|receiver|beneficiary|payee|merchant)\b\s*[:：-]?/i,
+    /^\s*to(?:\s*[:：-]\s*|\s+)/i,
+  ];
+  const incomingLabels = [
+    /\b(?:received|credited)\s+from\b/i,
+    /\bcredited\s+by\b/i,
+    /\b(?:paid|sent|transferred)\s+by\b/i,
+    /\b(?:sender|payer)\b\s*[:：-]?/i,
+    /^\s*from(?:\s*[:：-]\s*|\s+)/i,
+  ];
+  const labels = type === "income"
+    ? incomingLabels
+    : type === "expense"
+      ? outgoingLabels
+      : [...outgoingLabels, ...incomingLabels];
+  const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+
+  for (const label of labels) {
+    for (let index = 0; index < lines.length; index += 1) {
+      const line = lines[index];
+      const match = label.exec(line);
+      if (!match || match.index === undefined) continue;
+
+      const inlineName = line.slice(match.index + match[0].length).replace(/^[\s:：-]+/, "");
+      const possibleNames = [inlineName, ...lines.slice(index + 1, index + 4)];
+      for (const possibleName of possibleNames) {
+        const name = possibleName
+          .replace(/^(?:name|recipient|beneficiary|payee)\s*[:：-]\s*/i, "")
+          .replace(/\s*(?:\||·|•).*$/u, "")
+          .replace(/\b(?:upi\s*id|vpa|utr|transaction\s*id|reference)\b[\s\S]*$/i, "")
+          .replace(/\s+(?:success(?:ful)?|pending|failed|completed)\s*$/i, "")
+          .replace(/(?:^|\s)(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)\s*$/u, "")
+          .replace(/\s*(?:₹|rs\.?|inr)\s*$/i, "")
+          .replace(/\s+[xX*•]?\d[\d\s()\-]{5,}$/u, "")
+          .trim()
+          .replace(/^[\s,.:;–—-]+|[\s,.:;–—-]+$/gu, "");
+        if (
+          name.length >= 2 &&
+          name.length <= 200 &&
+          /\p{L}/u.test(name) &&
+          !name.includes("@") &&
+          !/^(?:₹|rs\.?|inr|upi|utr|transaction|payment|status|date|time|bank|account|phone|mobile|success|successful|failed|pending|completed)\b/i.test(name)
+        ) {
+          return name;
+        }
+      }
+    }
+  }
+  return undefined;
+}
+
 function extractDraft(text: string): Partial<Draft> {
   const normalized = text.replace(/\u00a0/g, " ").replace(/[ \t]+/g, " ");
   const extracted: Partial<Draft> = {};
 
-  const paidToSection = normalized.match(
-    /(?:paid\s+to|received\s+from|sent\s+to)\b([\s\S]{0,240}?)(?=\n\s*(?:banking\s+name|transfer\s+details|phonepe\s+transaction|utr\b|debited\s+from)|$)/i,
-  )?.[1];
-  const trailingAmountPattern =
-    /(?:^|\s)(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)\s*$/;
-  const paymentLines = paidToSection?.split(/\r?\n/) ?? [];
-  const recipientLine = paymentLines.find(
-    (line) => /\p{L}/u.test(line) && !line.includes("+") && !/^\s*(?:\+?\d|[xX*•])/u.test(line),
-  );
+  if (/\b(paid\s+to|debited\s+from|sent\s+to|transferred\s+to)\b/i.test(normalized)) {
+    extracted.transactionType = "expense";
+  } else if (/\b(received\s+from|credited\s+to|money\s+received|credited\s+from|credited\s+by)\b/i.test(normalized)) {
+    extracted.transactionType = "income";
+  }
+  const counterpartyName = extractCounterpartyName(normalized, extracted.transactionType ?? "");
+  if (counterpartyName) extracted.personName = counterpartyName;
+
   const dateMatch =
     normalized.match(/\b(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})\b/) ??
     normalized.match(/\b(\d{4})[/-](\d{1,2})[/-](\d{1,2})\b/);
@@ -184,18 +237,6 @@ function extractDraft(text: string): Partial<Draft> {
   const bankName = (bankNameMatch?.[1] ?? bankNameMatch?.[2] ?? normalized.match(/\b(bank\s+of\s+[^\r\n]+)/i)?.[1])?.trim();
   if (bankName && bankName.length <= 100) extracted.bankName = bankName;
 
-  if (recipientLine) {
-    const withoutTrailingAmount = recipientLine.replace(trailingAmountPattern, "").trim();
-    const recipient = withoutTrailingAmount.replace(/^[a-z]{1,2}\s+(?=[A-Z]\s|[A-Z][a-z])/u, "").trim();
-    if (recipient && recipient.length <= 200) extracted.personName = recipient;
-  }
-
-  if (/\b(paid\s+to|debited\s+from|sent\s+to)\b/i.test(normalized)) {
-    extracted.transactionType = "expense";
-  } else if (/\b(received\s+from|credited\s+to|money\s+received)\b/i.test(normalized)) {
-    extracted.transactionType = "income";
-  }
-
   if (/\b(refunded|refund successful)\b/i.test(normalized)) extracted.status = "refunded";
   else if (/\b(failed|failure|declined)\b/i.test(normalized)) extracted.status = "failed";
   else if (/\b(pending|processing)\b/i.test(normalized)) extracted.status = "pending";
@@ -235,7 +276,8 @@ function ScanPageContent() {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const previewRef = useRef<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const selectReceiptRef = useRef<((selected: File | null) => Promise<void>) | null>(null);
+  const selectReceiptRef = useRef<((selected: File | null) => Promise<boolean>) | null>(null);
+  const runOcrRef = useRef<((receipt: File | null) => Promise<void>) | null>(null);
   const sharedReceiptPromisesRef = useRef(new Map<string, Promise<File | null>>());
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [confidence, setConfidence] = useState<number | null>(null);
@@ -296,17 +338,19 @@ function ScanPageContent() {
     if (!selected) {
       setFile(null);
       setPreview(null);
-      return;
+      return false;
     }
     try {
       await validateImage(selected);
       setFile(selected);
       setPreview(selected);
+      return true;
     } catch (validationError) {
       setFile(null);
       setPreview(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
       setError(validationError instanceof Error ? validationError.message : "Could not read this file.");
+      return false;
     }
   }, [activeContact?.name, setPreview, uploadedReceipt]);
 
@@ -317,6 +361,50 @@ function ScanPageContent() {
   async function onFileChange(event: ChangeEvent<HTMLInputElement>) {
     await selectReceipt(event.target.files?.[0] ?? null);
   }
+
+  const runOcr = useCallback(async (receipt: File | null = file) => {
+    if (!receipt) return;
+    setError("");
+    setProcessing(true);
+    setProgress("Starting OCR...");
+
+    try {
+      const worker = await createWorker("eng+hin", undefined, {
+        logger: (message) => {
+          if (message.status === "recognizing text") {
+            setProgress(`Reading text: ${Math.round(message.progress * 100)}%`);
+          } else {
+            setProgress(message.status);
+          }
+        },
+      });
+
+      try {
+        const result = await worker.recognize(receipt);
+        const text = result.data.text.trim();
+        setRawText(text);
+        setConfidence(Math.round(result.data.confidence));
+        setDraft((current) => ({
+          ...current,
+          ...extractDraft(text),
+          ...(activeContact ? { personName: activeContact.name } : {}),
+        }));
+        if (!text) setError("No readable text was found. Try a clearer, uncropped image.");
+        else setProgress("Extraction ready. Review every field before saving.");
+      } finally {
+        await worker.terminate();
+      }
+    } catch {
+      setProgress("");
+      setError("OCR could not start. Check your internet connection so the English/Hindi OCR data can load, then try again.");
+    } finally {
+      setProcessing(false);
+    }
+  }, [activeContact, file]);
+
+  useEffect(() => {
+    runOcrRef.current = runOcr;
+  }, [runOcr]);
 
   useEffect(() => {
     if (shareError) {
@@ -340,12 +428,13 @@ function ScanPageContent() {
 
     let active = true;
     void sharedReceiptPromise
-      .then((sharedFile) => {
+      .then(async (sharedFile) => {
         if (!active) return;
         if (!sharedFile) {
           setError("The shared receipt could not be loaded. Please share it again.");
         } else {
-          void selectReceiptRef.current?.(sharedFile);
+          const accepted = await selectReceiptRef.current?.(sharedFile);
+          if (active && accepted) await runOcrRef.current?.(sharedFile);
         }
         const url = new URL(window.location.href);
         url.searchParams.delete("sharedReceipt");
@@ -356,46 +445,6 @@ function ScanPageContent() {
       });
     return () => { active = false; };
   }, [sharedReceiptId, shareError]);
-
-  async function runOcr() {
-    if (!file) return;
-    setError("");
-    setProcessing(true);
-    setProgress("Starting OCR...");
-
-    try {
-      const worker = await createWorker("eng+hin", undefined, {
-        logger: (message) => {
-          if (message.status === "recognizing text") {
-            setProgress(`Reading text: ${Math.round(message.progress * 100)}%`);
-          } else {
-            setProgress(message.status);
-          }
-        },
-      });
-
-      try {
-        const result = await worker.recognize(file);
-        const text = result.data.text.trim();
-        setRawText(text);
-        setConfidence(Math.round(result.data.confidence));
-        setDraft((current) => ({
-          ...current,
-          ...extractDraft(text),
-          ...(activeContact ? { personName: activeContact.name } : {}),
-        }));
-        if (!text) setError("No readable text was found. Try a clearer, uncropped image.");
-        else setProgress("Extraction ready. Review every field before saving.");
-      } finally {
-        await worker.terminate();
-      }
-    } catch {
-      setProgress("");
-      setError("OCR could not start. Check your internet connection so the English/Hindi OCR data can load, then try again.");
-    } finally {
-      setProcessing(false);
-    }
-  }
 
   function update<K extends keyof Draft>(key: K, value: Draft[K]) {
     setDraft((current) => ({ ...current, [key]: value }));
@@ -511,7 +560,7 @@ function ScanPageContent() {
           <strong>{file?.name ?? "Choose a receipt or payment screenshot"}</strong>
           <span>JPEG, PNG, WEBP · Up to 4 MB · OCR runs in your browser</span>
           <span>On Android, install Ledger, then share a receipt image from your UPI app to open it here.</span>
-          <button type="button" className="header-action" onClick={runOcr} disabled={!file || processing || contactNotReady}>
+          <button type="button" className="header-action" onClick={() => void runOcr()} disabled={!file || processing || contactNotReady}>
             {processing ? "Reading..." : "Extract details"}
           </button>
         </div>
@@ -557,7 +606,9 @@ function ScanPageContent() {
                 </label>
                 <label>Transaction date<input value={draft.transactionDate} onChange={(event) => update("transactionDate", event.target.value)} type="date" required /></label>
                 <label>Time<input value={draft.transactionTime} onChange={(event) => update("transactionTime", event.target.value)} type="time" /></label>
-                <label>{activeContact ? "Contact" : "Person / business"}<input value={draft.personName} onChange={(event) => update("personName", event.target.value)} maxLength={200} readOnly={Boolean(activeContact)} /></label>
+                <label>{activeContact ? "Contact" : "Sender / receiver"}<input value={draft.personName} onChange={(event) => update("personName", event.target.value)} maxLength={200} readOnly={Boolean(activeContact)} />
+                  {!draft.personName && <small>Name was not clear in the receipt. Enter the sender or receiver manually.</small>}
+                </label>
                 <label>Transaction type
                   <select value={draft.transactionType} onChange={(event) => update("transactionType", event.target.value as Draft["transactionType"])} required>
                     <option value="">Select type</option><option value="income">Income</option><option value="expense">Expense</option><option value="transfer">Transfer</option>
