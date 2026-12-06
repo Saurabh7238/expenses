@@ -125,7 +125,7 @@ function extractCounterpartyName(text: string, type: Draft["transactionType"]): 
   ];
   const labels = type === "income"
     ? incomingLabels
-    : type === "expense"
+    : type === "expense"`
       ? outgoingLabels
       : [...outgoingLabels, ...incomingLabels];
   const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
@@ -159,6 +159,29 @@ function extractCounterpartyName(text: string, type: Draft["transactionType"]): 
           return name;
         }
       }
+    }
+  }
+  return undefined;
+}
+
+function extractReferenceNumber(text: string): string | undefined {
+  const label = /\b(?:UTR(?:\s*(?:no\.?|number|id))?|RRN(?:\s*(?:no\.?|number))?|UPI\s*(?:ref(?:erence)?\.?\s*(?:id|no\.?|number)?|(?:transaction|txn)\s*(?:id|no\.?|number|ref(?:erence)?)?)|(?:transaction|txn)\s*(?:id|no\.?|number)|reference\s*(?:id|no\.?|number)?|bank\s*ref(?:erence)?\s*(?:id|no\.?|number)?)\b/i;
+  const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+
+  for (let index = 0; index < lines.length; index += 1) {
+    const match = label.exec(lines[index]);
+    if (!match || match.index === undefined) continue;
+
+    const inlineValue = lines[index].slice(match.index + match[0].length).replace(/^[\s:#=.-]+/, "");
+    for (const candidate of [inlineValue, ...lines.slice(index + 1, index + 3)]) {
+      const value = candidate.trim();
+      if (/^\d[\d -]{7,34}\d$/.test(value)) {
+        const compactValue = value.replace(/[\s-]/g, "");
+        if (compactValue.length >= 8 && compactValue.length <= 30) return compactValue;
+      }
+
+      const identifier = value.match(/\b[A-Z0-9][A-Z0-9/-]{5,34}\b/i)?.[0];
+      if (identifier && /\d/.test(identifier)) return identifier;
     }
   }
   return undefined;
@@ -224,12 +247,8 @@ function extractDraft(text: string): Partial<Draft> {
     if (twentyFourHourMatch) extracted.transactionTime = `${twentyFourHourMatch[1]}:${twentyFourHourMatch[2]}`;
   }
 
-  const referenceMatch =
-    normalized.match(/\bUTR(?:\s*(?:no|number))?\s*[:#\-]?\s*([A-Z0-9]{8,30})/i) ??
-    normalized.match(
-      /(?:UPI\s*(?:ref(?:erence)?|transaction\s*id)|transaction\s*id|reference\s*(?:no|number)?)\s*[:#\-]?\s*([A-Z0-9]{8,30})/i,
-    );
-  if (referenceMatch?.[1]) extracted.referenceNumber = referenceMatch[1];
+  const referenceNumber = extractReferenceNumber(normalized);
+  if (referenceNumber) extracted.referenceNumber = referenceNumber;
 
   const bankNameMatch = normalized.match(
     /\b(?:bank(?:ing)?\s+name)\s*[:\-]?\s*([^\r\n]+)|\bbank\s*[:\-]\s*([^\r\n]+)/i,
@@ -255,6 +274,13 @@ function extractDraft(text: string): Partial<Draft> {
   if (/\b(Google Pay|GPay)\b/i.test(normalized)) extracted.paymentApplication = "Google Pay";
   else if (/\bPhonePe\b/i.test(normalized)) extracted.paymentApplication = "PhonePe";
   else if (/\bPaytm\b/i.test(normalized)) extracted.paymentApplication = "Paytm";
+  else if (/\bBHIM(?:\s+UPI)?\b/i.test(normalized)) extracted.paymentApplication = "BHIM";
+  else if (/\bNavi\b/i.test(normalized)) extracted.paymentApplication = "Navi";
+  else if (/\bAmazon\s+Pay\b/i.test(normalized)) extracted.paymentApplication = "Amazon Pay";
+  else if (/\bCRED\b/i.test(normalized)) extracted.paymentApplication = "CRED";
+  else if (/\bMobiKwik\b/i.test(normalized)) extracted.paymentApplication = "MobiKwik";
+  else if (/\bAirtel\s+(?:Thanks|Payments)\b/i.test(normalized)) extracted.paymentApplication = "Airtel";
+  else if (/\bWhatsApp\s+Pay\b/i.test(normalized)) extracted.paymentApplication = "WhatsApp Pay";
   if (extracted.paymentApplication && !extracted.paymentMethod) extracted.paymentMethod = "upi";
 
   return extracted;
@@ -629,7 +655,9 @@ function ScanPageContent() {
                     <option value="">Select method</option><option value="upi">UPI</option><option value="bank_transfer">Bank transfer</option><option value="cash">Cash</option><option value="card">Card</option><option value="other">Other</option>
                   </select>
                 </label>
-                <label>UTR / reference<input value={draft.referenceNumber} onChange={(event) => update("referenceNumber", event.target.value)} maxLength={200} /></label>
+                <label>UTR / reference<input value={draft.referenceNumber} onChange={(event) => update("referenceNumber", event.target.value)} maxLength={200} />
+                  {rawText && !draft.referenceNumber && <small>Reference was not clear in the receipt. Enter the UTR or transaction ID manually.</small>}
+                </label>
                 <label>Bank<input value={draft.bankName ?? ""} onChange={(event) => update("bankName", event.target.value)} maxLength={100} /></label>
                 <label>Payment application<input value={draft.paymentApplication} onChange={(event) => update("paymentApplication", event.target.value)} maxLength={100} /></label>
                 <label className="full-field">Description
