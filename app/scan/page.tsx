@@ -1,6 +1,6 @@
 "use client";
 
-import { ChangeEvent, useEffect, useRef, useState } from "react";
+import { ChangeEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Image from "next/image";
@@ -44,6 +44,8 @@ const emptyDraft: Draft = {
 };
 
 const MAX_FILE_SIZE = 4 * 1024 * 1024;
+const SHARE_DB_NAME = "ledger-share-target";
+const SHARE_STORE_NAME = "receipts";
 type UploadedReceipt = {
   provider: "gridfs";
   url: string;
@@ -51,6 +53,47 @@ type UploadedReceipt = {
   mimeType: "image/jpeg" | "image/png" | "image/webp";
   fileSize: number;
 };
+
+function takeSharedReceipt(id: string): Promise<File | null> {
+  return new Promise((resolve, reject) => {
+    const openRequest = indexedDB.open(SHARE_DB_NAME, 1);
+    openRequest.onupgradeneeded = () => {
+      openRequest.result.createObjectStore(SHARE_STORE_NAME, { keyPath: "id" });
+    };
+    openRequest.onerror = () => reject(openRequest.error);
+    openRequest.onsuccess = () => {
+      const database = openRequest.result;
+      const transaction = database.transaction(SHARE_STORE_NAME, "readwrite");
+      const store = transaction.objectStore(SHARE_STORE_NAME);
+      const getRequest = store.get(id);
+      let file: File | null = null;
+      getRequest.onsuccess = () => {
+        const record = getRequest.result as { file?: Blob; name?: string; type?: string; createdAt?: number } | undefined;
+        if (record?.file instanceof Blob) {
+          file = record.file instanceof File
+            ? record.file
+            : new File([record.file], record.name || "shared-receipt", {
+              type: record.type || record.file.type,
+              lastModified: record.createdAt,
+            });
+        }
+        store.delete(id);
+      };
+      transaction.oncomplete = () => {
+        database.close();
+        resolve(file);
+      };
+      transaction.onerror = () => {
+        database.close();
+        reject(transaction.error);
+      };
+      transaction.onabort = () => {
+        database.close();
+        reject(transaction.error);
+      };
+    };
+  });
+}
 
 async function validateImage(file: File) {
   if (file.size > MAX_FILE_SIZE) throw new Error("Image must be 4 MB or smaller to save with a transaction.");
@@ -186,9 +229,14 @@ function ScanPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const contactId = searchParams.get("contactId");
+  const sharedReceiptId = searchParams.get("sharedReceipt");
+  const shareError = searchParams.get("shareError");
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const previewRef = useRef<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const selectReceiptRef = useRef<((selected: File | null) => Promise<void>) | null>(null);
+  const sharedReceiptPromisesRef = useRef(new Map<string, Promise<File | null>>());
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [confidence, setConfidence] = useState<number | null>(null);
   const [progress, setProgress] = useState("");
@@ -225,14 +273,13 @@ function ScanPageContent() {
     return () => { active = false; };
   }, [contactId]);
 
-  function setPreview(selected: File | null) {
+  const setPreview = useCallback((selected: File | null) => {
     if (previewRef.current) URL.revokeObjectURL(previewRef.current);
     previewRef.current = selected ? URL.createObjectURL(selected) : null;
     setPreviewUrl(previewRef.current);
-  }
+  }, []);
 
-  async function onFileChange(event: ChangeEvent<HTMLInputElement>) {
-    const selected = event.target.files?.[0] ?? null;
+  const selectReceipt = useCallback(async (selected: File | null) => {
     if (uploadedReceipt) {
       void fetch(`/api/receipts/${uploadedReceipt.storageKey}`, { method: "DELETE" })
         .then((response) => {
@@ -258,10 +305,57 @@ function ScanPageContent() {
     } catch (validationError) {
       setFile(null);
       setPreview(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
       setError(validationError instanceof Error ? validationError.message : "Could not read this file.");
-      event.target.value = "";
     }
+  }, [activeContact?.name, setPreview, uploadedReceipt]);
+
+  useEffect(() => {
+    selectReceiptRef.current = selectReceipt;
+  }, [selectReceipt]);
+
+  async function onFileChange(event: ChangeEvent<HTMLInputElement>) {
+    await selectReceipt(event.target.files?.[0] ?? null);
   }
+
+  useEffect(() => {
+    if (shareError) {
+      const message = shareError === "too-large"
+        ? "The shared receipt is larger than 4 MB. Share a smaller image."
+        : shareError === "missing"
+          ? "No receipt image was included. Choose an image in the UPI app and share again."
+          : "Could not receive that shared receipt. Please try sharing it again.";
+      void Promise.resolve().then(() => setError(message));
+      const url = new URL(window.location.href);
+      url.searchParams.delete("shareError");
+      window.history.replaceState(null, "", url);
+    }
+    if (!sharedReceiptId) return;
+
+    let sharedReceiptPromise = sharedReceiptPromisesRef.current.get(sharedReceiptId);
+    if (!sharedReceiptPromise) {
+      sharedReceiptPromise = takeSharedReceipt(sharedReceiptId);
+      sharedReceiptPromisesRef.current.set(sharedReceiptId, sharedReceiptPromise);
+    }
+
+    let active = true;
+    void sharedReceiptPromise
+      .then((sharedFile) => {
+        if (!active) return;
+        if (!sharedFile) {
+          setError("The shared receipt could not be loaded. Please share it again.");
+        } else {
+          void selectReceiptRef.current?.(sharedFile);
+        }
+        const url = new URL(window.location.href);
+        url.searchParams.delete("sharedReceipt");
+        window.history.replaceState(null, "", url);
+      })
+      .catch(() => {
+        if (active) setError("Could not open the shared receipt. Please share it again.");
+      });
+    return () => { active = false; };
+  }, [sharedReceiptId, shareError]);
 
   async function runOcr() {
     if (!file) return;
@@ -413,9 +507,10 @@ function ScanPageContent() {
           </p>
         )}
         <div className="scan-drop">
-          <input type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" onChange={onFileChange} disabled={contactNotReady} />
+          <input ref={fileInputRef} type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" onChange={onFileChange} disabled={contactNotReady} />
           <strong>{file?.name ?? "Choose a receipt or payment screenshot"}</strong>
           <span>JPEG, PNG, WEBP · Up to 4 MB · OCR runs in your browser</span>
+          <span>On Android, install Ledger, then share a receipt image from your UPI app to open it here.</span>
           <button type="button" className="header-action" onClick={runOcr} disabled={!file || processing || contactNotReady}>
             {processing ? "Reading..." : "Extract details"}
           </button>

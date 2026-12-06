@@ -45,6 +45,8 @@ Authenticator-based two-factor authentication is optional and configured in Sett
 
 The transaction form suggests saved recipients and reuses their contact details and most recent transaction category/payment defaults. Updating a recipient's mobile number or email from Transactions updates the saved contact and every matching transaction record; new transactions linked to that recipient use those saved details. The PWA can be installed from supported browsers and caches only its static shell/assets and offline message. It does not cache private transaction pages or API responses; financial data requires a network connection.
 
+On Android with Chrome, install Ledger from its production HTTPS site to add it to the system share sheet. From a UPI app, share a JPEG, PNG, or WEBP receipt image and choose Ledger; the image opens as an uncommitted draft in Scan, where you can review the extracted details before saving.
+
 Recurring schedules do not initiate payments. Use **Create due entries** to add due occurrences as pending transactions, then review and update their status yourself. Schedule generation is idempotent so repeating the action does not duplicate an occurrence.
 
 ## Local setup
