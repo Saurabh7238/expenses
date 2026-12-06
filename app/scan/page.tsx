@@ -125,7 +125,7 @@ function extractCounterpartyName(text: string, type: Draft["transactionType"]): 
   ];
   const labels = type === "income"
     ? incomingLabels
-    : type === "expense"`
+    : type === "expense"
       ? outgoingLabels
       : [...outgoingLabels, ...incomingLabels];
   const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
