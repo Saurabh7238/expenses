@@ -26,6 +26,7 @@ export async function GET(request: Request) {
     const status = url.searchParams.get("status");
     const type = url.searchParams.get("type");
     const category = url.searchParams.get("category");
+    const bank = url.searchParams.get("bank")?.trim();
     const from = url.searchParams.get("from");
     const to = url.searchParams.get("to");
     const sort = url.searchParams.get("sort") === "oldest" ? 1 : -1;
@@ -64,6 +65,12 @@ export async function GET(request: Request) {
     if (status) query.status = status;
     if (type) query.transactionType = type;
     if (category) query.categoryName = { $regex: `^${escapeRegExp(category)}$`, $options: "i" };
+    if (bank) {
+      if (bank.length > 100) {
+        return NextResponse.json({ error: "Bank filter must be 100 characters or fewer." }, { status: 400 });
+      }
+      query.bankName = { $regex: escapeRegExp(bank), $options: "i" };
+    }
     if (from || to) {
       query.transactionDate = {
         ...(from ? { $gte: new Date(`${from}T00:00:00.000Z`) } : {}),

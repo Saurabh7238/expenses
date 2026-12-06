@@ -17,6 +17,7 @@ type Transaction = {
   amount: { $numberDecimal?: string } | string;
   transactionType: "income" | "expense" | "transfer";
   categoryName: string;
+  bankName?: string;
   status: "success" | "pending" | "failed" | "refunded";
   transactionDate: string;
   receipts?: { url: string }[];
@@ -44,6 +45,7 @@ export default function TransactionsPage() {
   const [status, setStatus] = useState("");
   const [type, setType] = useState("");
   const [category, setCategory] = useState("");
+  const [bankName, setBankName] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [pagination, setPagination] = useState<Pagination>({ page: 1, pages: 1, total: 0 });
@@ -62,6 +64,7 @@ export default function TransactionsPage() {
     if (status) params.set("status", status);
     if (type) params.set("type", type);
     if (category) params.set("category", category);
+    if (bankName.trim()) params.set("bank", bankName.trim());
     if (from) params.set("from", from);
     if (to) params.set("to", to);
 
@@ -84,6 +87,7 @@ export default function TransactionsPage() {
       const initialPerson = initialParams.get("person")?.trim() ?? "";
       const initialSearch = initialPerson || initialParams.get("search")?.trim() || "";
       const initialCategory = initialParams.get("category") ?? "";
+      const initialBankName = initialParams.get("bank")?.trim() ?? "";
       const params = new URLSearchParams({ limit: "50", page: "1" });
       if (initialCategory) {
         setCategory(initialCategory);
@@ -97,6 +101,10 @@ export default function TransactionsPage() {
         } else {
           params.set("search", initialSearch);
         }
+      }
+      if (initialBankName) {
+        setBankName(initialBankName);
+        params.set("bank", initialBankName);
       }
       void fetchTransactionPage(params)
         .then((body) => {
@@ -129,6 +137,7 @@ export default function TransactionsPage() {
     if (status) params.set("status", status);
     if (type) params.set("type", type);
     if (category) params.set("category", category);
+    if (bankName.trim()) params.set("bank", bankName.trim());
     if (from) params.set("from", from);
     if (to) params.set("to", to);
     window.history.replaceState(null, "", params.size > 0 ? `/transactions?${params}` : "/transactions");
@@ -142,6 +151,7 @@ export default function TransactionsPage() {
     setStatus("");
     setType("");
     setCategory("");
+    setBankName("");
     setFrom("");
     setTo("");
     setLoading(true);
@@ -199,7 +209,7 @@ export default function TransactionsPage() {
     return typeof amount === "string" ? amount : amount.$numberDecimal ?? "0";
   }
 
-  const activeFilterCount = [search.trim(), person.trim(), status, type, category, from, to]
+  const activeFilterCount = [search.trim(), person.trim(), status, type, category, bankName.trim(), from, to]
     .filter(Boolean).length;
 
   return (
@@ -239,6 +249,9 @@ export default function TransactionsPage() {
                 {TRANSACTION_CATEGORIES.map((item) => <option key={item} value={item}>{item}</option>)}
               </select>
             </label>
+            <label>Bank
+              <input value={bankName} onChange={(event) => setBankName(event.target.value)} placeholder="Any bank name" maxLength={100} />
+            </label>
             <label>Status
               <select value={status} onChange={(event) => setStatus(event.target.value)}>
                 <option value="">All statuses</option><option value="success">Success</option><option value="pending">Pending</option><option value="failed">Failed</option><option value="refunded">Refunded</option>
@@ -276,7 +289,7 @@ export default function TransactionsPage() {
                         {transaction.personName || transaction.description || "Transaction"}
                       </Link>
                     </strong>
-                    <p>{new Date(transaction.transactionDate).toLocaleDateString()} · {transaction.transactionType} · {transaction.categoryName}</p>
+                    <p>{new Date(transaction.transactionDate).toLocaleDateString()} · {transaction.transactionType} · {transaction.categoryName}{transaction.bankName ? ` · ${transaction.bankName}` : ""}</p>
                     {transaction.description && transaction.personName && <span className="transaction-description-highlight">{transaction.description}</span>}
                   </div>
                   <div className="transaction-amount">
